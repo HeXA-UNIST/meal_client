@@ -17,6 +17,7 @@ void main() {
   Future<void> mount(
     WidgetTester tester, {
     DayOfWeek initialDay = DayOfWeek.mon,
+    MealOfDay initialMeal = MealOfDay.breakfast,
     WeekMeal? weekMeal,
     Future<void> Function()? onNextWeek,
     Future<void> Function()? onPreviousWeek,
@@ -38,7 +39,7 @@ void main() {
           initialDayOfWeek: initialDay,
           onNextWeekRequested: onNextWeek,
           onPreviousWeekRequested: onPreviousWeek,
-          initialMealOfDay: MealOfDay.breakfast,
+          initialMealOfDay: initialMeal,
           mealFuture: Future.value(weekMeal ?? WeekMeal.empty()),
           appInfo: Future.value(
             AppInfo.fromJson({
@@ -1669,5 +1670,142 @@ void main() {
     expect(lunchAfter.reverse, isFalse);
     expect(lunchAfter.controller!.offset, 0);
     expect(find.text('월요일 점심 메뉴 0').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('점심에서 끼니 버튼으로 저녁을 선택한 뒤 처음 여는 금요일 탭으로 이동해도 예외가 없다', (
+    tester,
+  ) async {
+    final meal = WeekMeal.empty();
+    meal[DayOfWeek.fri][MealOfDay.dinner][Cafeteria.student].add(
+      Meal.regular(menu: const [MealMenuItem(ko: '금요일 저녁 메뉴')]),
+    );
+    await mount(
+      tester,
+      initialDay: DayOfWeek.mon,
+      initialMeal: MealOfDay.lunch,
+      weekMeal: meal,
+    );
+
+    await tester.tap(find.byType(MealOfDaySwitchButton));
+    await tester.pumpAndSettle();
+    expect(mealLabel(tester), '저녁');
+
+    await tester.tap(find.text('금'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(day(tester), 4);
+    expect(mealLabel(tester), '저녁');
+    expect(find.text('금요일 저녁 메뉴'), findsOneWidget);
+  });
+
+  testWidgets('휠 전환 직전에 다른 요일을 다녀와도 복귀 후 PageDown과 첫 휠 입력이 본문을 스크롤한다', (
+    tester,
+  ) async {
+    final meal = WeekMeal.empty();
+    meal[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.student].add(
+      Meal.regular(
+        menu: List.generate(50, (i) => MealMenuItem(ko: '월요일 점심 메뉴 $i')),
+      ),
+    );
+    await mount(tester, weekMeal: meal);
+
+    await wheel(tester, const Offset(0, 100));
+    await tester.pump(const Duration(milliseconds: 297));
+    await tester.tap(find.text('화'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('월'));
+    await tester.pumpAndSettle();
+
+    final monPageController = tester
+        .widget<NestedPageScrollView>(
+          find.byType(NestedPageScrollView).hitTestable().first,
+        )
+        .controller;
+    expect(monPageController.page, closeTo(1.0, 1e-6));
+
+    final lunchInner = tester
+        .widget<SingleChildScrollView>(
+          find
+              .ancestor(
+                of: find.text('월요일 점심 메뉴 0'),
+                matching: find.byType(SingleChildScrollView),
+              )
+              .first,
+        )
+        .controller!;
+    expect(lunchInner.offset, 0);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    expect(lunchInner.offset, greaterThan(0));
+
+    lunchInner.jumpTo(0);
+    await tester.pump();
+    await wheel(tester, const Offset(0, 100));
+    await tester.pumpAndSettle();
+    expect(mealLabel(tester), '점심');
+    expect(lunchInner.offset, closeTo(100, 0.01));
+  });
+
+  testWidgets('다른 요일에서 끼니 버튼으로 이동했다가 휠로 돌아와도 이전 요일 출발 끼니의 읽기 위치를 보존한다', (
+    tester,
+  ) async {
+    final meal = WeekMeal.empty();
+    meal[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.student].add(
+      Meal.regular(
+        menu: List.generate(50, (i) => MealMenuItem(ko: '월요일 점심 메뉴 $i')),
+      ),
+    );
+    await mount(tester, weekMeal: meal);
+
+    // 월요일 저녁에서 위로 휠을 굴려 점심 하단으로 진입한 뒤 100px 위로 읽는다.
+    await tester.tap(find.byType(MealOfDaySwitchButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MealOfDaySwitchButton));
+    await tester.pumpAndSettle();
+    await wheel(tester, const Offset(0, -100));
+    await tester.pumpAndSettle();
+    expect(mealLabel(tester), '점심');
+
+    await wheel(tester, const Offset(0, -100));
+    await tester.pumpAndSettle();
+
+    SingleChildScrollView monLunchScroll() =>
+        tester.widget<SingleChildScrollView>(
+          find
+              .ancestor(
+                of: find.text('월요일 점심 메뉴 0'),
+                matching: find.byType(SingleChildScrollView),
+              )
+              .first,
+        );
+    final beforeScroll = monLunchScroll();
+    expect(beforeScroll.reverse, isTrue);
+    final beforeOffset = beforeScroll.controller!.offset;
+    expect(beforeOffset, closeTo(100, 0.01));
+    final beforeY = tester.getTopLeft(find.text('월요일 점심 메뉴 40')).dy;
+
+    // 화요일에서 버튼으로 점심→저녁 이동 후 휠로 저녁→점심 복귀.
+    await tester.tap(find.text('화'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MealOfDaySwitchButton));
+    await tester.pumpAndSettle();
+    expect(mealLabel(tester), '저녁');
+
+    await wheel(tester, const Offset(0, -100));
+    await tester.pumpAndSettle();
+    expect(mealLabel(tester), '점심');
+
+    // 월요일로 돌아와도 출발 끼니(점심)의 방향과 읽던 위치가 그대로 유지되어야 한다.
+    await tester.tap(find.text('월'));
+    await tester.pumpAndSettle();
+    final afterScroll = monLunchScroll();
+    expect(afterScroll.reverse, isTrue);
+    expect(afterScroll.controller!.offset, closeTo(beforeOffset, 0.01));
+    expect(
+      tester.getTopLeft(find.text('월요일 점심 메뉴 40')).dy,
+      closeTo(beforeY, 0.01),
+    );
   });
 }

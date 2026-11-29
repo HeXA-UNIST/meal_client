@@ -71,22 +71,41 @@ class MealPageGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final cardCount = Cafeteria.values.fold<int>(
+      0,
+      (count, cafeteria) => count + meal.fromCafeteria(cafeteria).length,
+    );
     // 좁은 화면에서는 이 여백 2dp와 카드 위쪽 여백 8dp를 더해
     // 끼니 버튼과 요일 탭 사이의 간격(10dp)에 맞춘다. 이 여백도 본문과 함께 스크롤된다.
     final resolvedTopPadding =
         topPadding ?? (MediaQuery.sizeOf(context).width < 840 ? 2.0 : 10.0);
+    if (cardCount == 0) {
+      // 빈 끼니는 운영시간을 쓰지 않으므로 앱 정보 구독과 LayoutBuilder를 생략한다.
+      return Padding(
+        padding: EdgeInsets.only(top: resolvedTopPadding),
+        child: SafeArea(
+          child: Center(
+            child: Text(
+              l10n.noMeal,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+        ),
+      );
+    }
     final infoListenable = resolvedAppInfo;
     return Padding(
       padding: EdgeInsets.only(top: resolvedTopPadding),
       child: infoListenable != null
           ? ValueListenableBuilder<AppInfo?>(
               valueListenable: infoListenable,
-              builder: (context, info, _) => _buildGrid(context, l10n, info),
+              builder: (context, info, _) =>
+                  _buildGrid(context, l10n, info, cardCount),
             )
           : FutureBuilder<AppInfo>(
               future: appInfo,
               builder: (context, infoSnapshot) =>
-                  _buildGrid(context, l10n, infoSnapshot.data),
+                  _buildGrid(context, l10n, infoSnapshot.data, cardCount),
             ),
     );
   }
@@ -95,24 +114,11 @@ class MealPageGrid extends StatelessWidget {
     BuildContext context,
     AppLocalizations l10n,
     AppInfo? info,
+    int cardCount,
   ) {
     return SafeArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final cardCount = Cafeteria.values.fold<int>(
-            0,
-            (count, cafeteria) => count + meal.fromCafeteria(cafeteria).length,
-          );
-
-          if (cardCount == 0) {
-            return Center(
-              child: Text(
-                l10n.noMeal,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            );
-          }
-
           final double cardWidth;
           final int columns;
           final int leftFill;
@@ -283,8 +289,10 @@ class MealPageGrid extends StatelessWidget {
                 0: FlexColumnWidth(),
                 columns + 1: FlexColumnWidth(),
               },
-              defaultVerticalAlignment:
-                  TableCellVerticalAlignment.intrinsicHeight,
+              // 1열일 때는 행 높이를 맞출 이웃 카드가 없으므로 top 정렬로 두 번째 레이아웃을 생략한다.
+              defaultVerticalAlignment: columns == 1
+                  ? TableCellVerticalAlignment.top
+                  : TableCellVerticalAlignment.intrinsicHeight,
               children: row,
             ),
           );

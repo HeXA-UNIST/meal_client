@@ -35,21 +35,14 @@ class NestedPageScrollController extends PageController {
     notifyListeners();
   }
 
-  void _resetReverseForButton({
-    required bool cancelInput,
-    bool includeCurrent = false,
-  }) {
+  void _resetReverseMask(int mask, {required bool cancelInput}) {
     if (cancelInput) {
       _cancelWheel?.call();
       navigationRevision++;
     }
-    final currentPage = hasClients && position.hasPixels
-        ? page!.round()
-        : initialPage;
     var changed = false;
     for (var i = 0; i < pageCount; i++) {
-      if (!includeCurrent && i == currentPage) continue;
-      if (_reverseList[i]) {
+      if ((mask & (1 << i)) != 0 && _reverseList[i]) {
         _reverseList[i] = false;
         changed = true;
       }
@@ -60,7 +53,12 @@ class NestedPageScrollController extends PageController {
   }
 
   void _prepareButtonMove() {
-    _resetReverseForButton(cancelInput: true);
+    final currentPage =
+        hasClients && position.hasPixels && position.hasViewportDimension
+        ? page!.round()
+        : initialPage;
+    final mask = ((1 << pageCount) - 1) & ~(1 << currentPage);
+    _resetReverseMask(mask, cancelInput: true);
   }
 
   NestedPageScrollController({
@@ -775,11 +773,14 @@ class _ImplicitOnlyScrollPhysics extends NeverScrollableScrollPhysics {
 }
 
 class NestedPageScrollControllerGroup {
-  static const _pageTolerance = 0.001;
+  static const _pixelAlignmentTolerance = 1e-6;
 
+  final int _pageCount;
   late final List<NestedPageScrollController> _controllers;
   late final List<bool> _dirtySiblings;
-  late final List<bool> _pendingButtonReset;
+  // 비활성 요일별로 버튼 이동 시 reverse=false로 초기화할 끼니 페이지 비트마스크.
+  // 출발 끼니의 비트는 남기고 도착·경유 끼니만 누적해 기존 읽기 위치를 보존한다.
+  late final List<int> _pendingResetMask;
   int _page;
   int _activeIndex;
   // 그룹 주도 jumpToPage/animateToPage 실행 중 리스너 브로드캐스트를 억제한다.
@@ -796,28 +797,33 @@ class NestedPageScrollControllerGroup {
     required int pageCount,
     int initialPage = 0,
     int? activeIndex,
-  }) : _page = initialPage,
+  }) : assert(pageCount <= 52),
+       _pageCount = pageCount,
+       _page = initialPage,
        _activeIndex = activeIndex ?? -1 {
     _dirtySiblings = List<bool>.filled(count, false);
-    _pendingButtonReset = List<bool>.filled(count, false);
+    _pendingResetMask = List<int>.filled(count, 0);
     _controllers = List.generate(count, (index) {
       final controller = NestedPageScrollController(
         initialPage: initialPage,
         onAttach: (position) {
-          final needsButtonReset = _pendingButtonReset[index];
-          _dirtySiblings[index] = false;
-          _pendingButtonReset[index] = false;
-          if (needsButtonReset) {
-            _controllers[index]._resetReverseForButton(
-              cancelInput: false,
-              includeCurrent: true,
-            );
-          }
-          if (_page != initialPage ||
-              (position.hasPixels &&
-                  position.hasViewportDimension &&
-                  (_controllers[index].page! - _page).abs() > _pageTolerance)) {
-            _controllers[index].jumpToPage(_page);
+          final wasSyncing = _isSyncing;
+          _isSyncing = true;
+          try {
+            final resetMask = _pendingResetMask[index];
+            _dirtySiblings[index] = false;
+            _pendingResetMask[index] = 0;
+            if (resetMask != 0) {
+              _controllers[index]._resetReverseMask(
+                resetMask,
+                cancelInput: false,
+              );
+            }
+            if (_page != initialPage || !_isPositionAligned(position)) {
+              _controllers[index].jumpToPage(_page);
+            }
+          } finally {
+            _isSyncing = wasSyncing;
           }
         },
         pageCount: pageCount,
@@ -831,10 +837,12 @@ class NestedPageScrollControllerGroup {
         if (_isSyncing || (_activeIndex >= 0 && index != _activeIndex)) {
           return;
         }
-        final rounded = controller.page!.round();
+        final page = _readPage(controller);
+        if (page == null) return;
+        final rounded = page.round();
         if (_page != rounded) {
           _page = rounded;
-          _markSiblingsDirty(except: index, buttonReset: false);
+          _markSiblingsDirty(except: index);
           if (controller.position.isScrollingNotifier.value) {
             // 세로 전환 애니메이션 도중 오프스크린 탭을 한꺼번에 빌드하면
             // 중간 프레임이 크게 끊기므로, 전환이 끝난 뒤 순차 동기화한다.
@@ -849,13 +857,26 @@ class NestedPageScrollControllerGroup {
     }, growable: false);
   }
 
-  void _markSiblingsDirty({required int? except, required bool buttonReset}) {
+  double? _readPage(NestedPageScrollController controller) {
+    if (!controller.hasClients) return null;
+    final position = controller.position;
+    if (!position.hasPixels || !position.hasViewportDimension) return null;
+    return controller.page;
+  }
+
+  bool _isPositionAligned(ScrollPosition position) {
+    if (!position.hasPixels || !position.hasViewportDimension) return true;
+    final targetPixels = _page * position.viewportDimension;
+    return (position.pixels - targetPixels).abs() < _pixelAlignmentTolerance;
+  }
+
+  void _markSiblingsDirty({required int? except, int resetMask = 0}) {
     for (var i = 0; i < _controllers.length; i++) {
       if (i == except) continue;
       _dirtySiblings[i] = true;
       // 버튼 전환 애니메이션의 중간 프레임 리스너가 대기 중인 방향 초기화를
-      // 덮어쓰지 않도록 기존 true 플래그를 유지한다.
-      if (buttonReset) _pendingButtonReset[i] = true;
+      // 덮어쓰지 않도록 기존 마스크에 OR로 누적한다.
+      if (resetMask != 0) _pendingResetMask[i] |= resetMask;
     }
   }
 
@@ -869,17 +890,19 @@ class NestedPageScrollControllerGroup {
   void _syncControllerAt(int index) {
     final controller = _controllers[index];
     if (!controller.hasClients) return;
-    final needsButtonReset = _pendingButtonReset[index];
+    final resetMask = _pendingResetMask[index];
     _dirtySiblings[index] = false;
-    _pendingButtonReset[index] = false;
-    if (needsButtonReset) {
-      controller._resetReverseForButton(
+    _pendingResetMask[index] = 0;
+    if (resetMask != 0) {
+      controller._resetReverseMask(
+        resetMask,
         cancelInput: controller.hasActiveInput,
-        includeCurrent: true,
       );
     }
-    final current = controller.page;
-    if (current == null || (current - _page).abs() > _pageTolerance) {
+    final position = controller.position;
+    if (!position.hasPixels ||
+        !position.hasViewportDimension ||
+        !_isPositionAligned(position)) {
       controller.jumpToPage(_page);
     }
   }
@@ -996,12 +1019,10 @@ class NestedPageScrollControllerGroup {
         if (i == previousIndex || controller.hasActiveInput) {
           // 자동으로 도착한 요일에서 공유 휠 대기열을 이어 받는다.
           controller.cancelUserInput(keepWeekWheel: true);
+          if (i != index) _syncControllerAt(i);
         }
       }
       _syncControllerAt(index);
-      if (previousIndex >= 0 && previousIndex != index) {
-        _syncControllerAt(previousIndex);
-      }
     } finally {
       _isSyncing = false;
     }
@@ -1033,6 +1054,11 @@ class NestedPageScrollControllerGroup {
     int? activeIndex,
   }) async {
     // 로딩 중 아직 연결된 뷰가 없어도 이후 onAttach가 마지막 선택을 복원한다.
+    final fromPage = activeIndex != null
+        ? (_readPage(_controllers[activeIndex])?.round() ?? _page)
+        : _page;
+    final resetMask =
+        (((1 << _pageCount) - 1) & ~(1 << fromPage)) | (1 << page);
     _page = page;
     final generation = ++_animateGeneration;
     _unwatchActiveScroll();
@@ -1043,9 +1069,9 @@ class NestedPageScrollControllerGroup {
     _isSyncing = true;
     try {
       if (activeIndex != null) {
-        _markSiblingsDirty(except: activeIndex, buttonReset: true);
+        _markSiblingsDirty(except: activeIndex, resetMask: resetMask);
         _dirtySiblings[activeIndex] = false;
-        _pendingButtonReset[activeIndex] = false;
+        _pendingResetMask[activeIndex] = 0;
         final activeController = _controllers[activeIndex];
         if (activeController.hasClients) {
           futures.add(
@@ -1059,7 +1085,7 @@ class NestedPageScrollControllerGroup {
       } else {
         for (var i = 0; i < _controllers.length; i++) {
           _dirtySiblings[i] = false;
-          _pendingButtonReset[i] = false;
+          _pendingResetMask[i] = 0;
           final controller = _controllers[i];
           if (!controller.hasClients) continue;
           futures.add(
