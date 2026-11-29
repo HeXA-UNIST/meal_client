@@ -178,14 +178,26 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
       _edgeDistance.value = 0;
     } else if (_edgeDistance.value > 0) {
       // 손을 놓은 위치와 속도에서 스크롤용 스프링으로 복귀한다.
-      _edgeReturn.animateWith(
-        ScrollSpringSimulation(
-          const ScrollPhysics().spring,
-          _edgeDistance.value,
-          0,
-          edgeVelocity,
-        ),
-      );
+      // Flutter 스크롤 종료 기준(1 물리 픽셀 미만)을 사용해 눈에 보이지 않는
+      // 잔여 감쇠 구간 동안 ticker와 게이지가 오래 남지 않도록 한다.
+      final tolerance = position != null
+          ? const ScrollPhysics().toleranceFor(position)
+          : Tolerance.defaultTolerance;
+      _edgeReturn
+          .animateWith(
+            ScrollSpringSimulation(
+              const ScrollPhysics().spring,
+              _edgeDistance.value,
+              0,
+              edgeVelocity,
+              tolerance: tolerance,
+            ),
+          )
+          .then<void>((_) {
+            if (mounted && _horizontalPosition == null) {
+              _edgeDistance.value = 0;
+            }
+          });
     }
     if (changeWeek && onWeekRequested != null) {
       unawaited(_changeWeek(onWeekRequested));

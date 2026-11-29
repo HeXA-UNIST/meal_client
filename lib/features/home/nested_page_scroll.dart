@@ -35,7 +35,10 @@ class NestedPageScrollController extends PageController {
     notifyListeners();
   }
 
-  void _resetReverseForButton({required bool cancelInput}) {
+  void _resetReverseForButton({
+    required bool cancelInput,
+    bool includeCurrent = false,
+  }) {
     if (cancelInput) {
       _cancelWheel?.call();
       navigationRevision++;
@@ -45,7 +48,7 @@ class NestedPageScrollController extends PageController {
         : initialPage;
     var changed = false;
     for (var i = 0; i < pageCount; i++) {
-      if (i == currentPage) continue;
+      if (!includeCurrent && i == currentPage) continue;
       if (_reverseList[i]) {
         _reverseList[i] = false;
         changed = true;
@@ -727,6 +730,8 @@ class _KeptAliveItemState extends State<_KeptAliveItem>
     super.build(context); // AutomaticKeepAliveClientMixin 필수
     // reverse만 바뀔 때는 동일한 자식 인스턴스를 재사용해 식단 그리드와 카드
     // 트리가 불필요하게 다시 빌드되지 않도록 한다.
+    // 긴 식단 본문을 세로로 스크롤·플링할 때 매 프레임 카드를 다시 기록하지 않도록
+    // 내부 콘텐츠를 별도 합성 레이어로 분리한다.
     final child = _cachedChild;
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
@@ -734,9 +739,11 @@ class _KeptAliveItemState extends State<_KeptAliveItem>
         controller: widget.scrollController,
         reverse: _reverse,
         physics: const _ImplicitOnlyScrollPhysics(),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight),
-          child: child,
+        child: RepaintBoundary(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: child,
+          ),
         ),
       ),
     );
@@ -801,7 +808,10 @@ class NestedPageScrollControllerGroup {
           _dirtySiblings[index] = false;
           _pendingButtonReset[index] = false;
           if (needsButtonReset) {
-            _controllers[index]._resetReverseForButton(cancelInput: false);
+            _controllers[index]._resetReverseForButton(
+              cancelInput: false,
+              includeCurrent: true,
+            );
           }
           if (_page != initialPage ||
               (position.hasPixels &&
@@ -843,7 +853,9 @@ class NestedPageScrollControllerGroup {
     for (var i = 0; i < _controllers.length; i++) {
       if (i == except) continue;
       _dirtySiblings[i] = true;
-      _pendingButtonReset[i] = buttonReset;
+      // 버튼 전환 애니메이션의 중간 프레임 리스너가 대기 중인 방향 초기화를
+      // 덮어쓰지 않도록 기존 true 플래그를 유지한다.
+      if (buttonReset) _pendingButtonReset[i] = true;
     }
   }
 
@@ -861,7 +873,10 @@ class NestedPageScrollControllerGroup {
     _dirtySiblings[index] = false;
     _pendingButtonReset[index] = false;
     if (needsButtonReset) {
-      controller._resetReverseForButton(cancelInput: controller.hasActiveInput);
+      controller._resetReverseForButton(
+        cancelInput: controller.hasActiveInput,
+        includeCurrent: true,
+      );
     }
     final current = controller.page;
     if (current == null || (current - _page).abs() > _pageTolerance) {
