@@ -6,7 +6,9 @@ plugins {
 
 android {
     namespace = "pro.hexa.meal.meal_client"
-    compileSdk = flutter.compileSdkVersion
+    // compileSdk = flutter.compileSdkVersion
+    // set compileSdk 37 due to flutter_local_notifications requirement
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
