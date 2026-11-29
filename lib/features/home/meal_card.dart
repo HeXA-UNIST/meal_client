@@ -73,6 +73,20 @@ typedef _MetadataWidthKey = (
 // 스타일·접근성 설정별 측정 결과를 재사용해 TextPainter.layout 반복을 줄인다.
 final _metadataNaturalWidthCache = <_MetadataWidthKey, double>{};
 const _maxMetadataWidthCacheEntries = 16;
+bool _metadataWidthCacheFontListenerRegistered = false;
+
+void _clearMetadataNaturalWidthCache() {
+  _metadataNaturalWidthCache.clear();
+}
+
+void _ensureMetadataWidthCacheFontListener() {
+  if (_metadataWidthCacheFontListenerRegistered) return;
+  _metadataWidthCacheFontListenerRegistered = true;
+  // OS 폰트 변경이나 동적 폰트 로드 후에는 기존 측정 폭이 달라질 수 있으므로 캐시를 비운다.
+  PaintingBinding.instance.systemFonts.addListener(
+    _clearMetadataNaturalWidthCache,
+  );
+}
 
 double _measureEffectiveTextWidth({
   required String text,
@@ -139,6 +153,7 @@ double _calculateMetadataScale(
   // 실제 카드에 운영시간이나 kcal가 없더라도 둘 다 있는 최악의 경우를 기준으로
   // 계산한다. 그래야 데이터 유무에 따라 카드마다 글자 크기가 달라지지 않는다.
   // 색상은 글자 폭에 영향을 주지 않으므로 운영 중이 아닌 기본 색상을 사용한다.
+  _ensureMetadataWidthCacheFontListener();
   var naturalWidth = _metadataNaturalWidthCache[key];
   if (naturalWidth == null) {
     naturalWidth =
@@ -589,6 +604,8 @@ class MealCard extends StatelessWidget {
         // Material의 잉크 스플래시보다 항상 위에 칠해지므로 타이틀 바
         // 영역에서 롱프레스 효과가 가려진다. Ink는 배경을 Material의
         // 잉크 피처로 등록해 스플래시와 같은 레이어에서 그려지게 한다.
+        // 참고: 웹처럼 onLongPress == null이라 스플래시가 없는 경로는
+        // ColoredBox로 분기하면 InkDecoration 등록·변환 비용을 줄일 수 있다.
         Ink(
           color: primaryHsl
               .withSaturation(0.5)

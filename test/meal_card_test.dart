@@ -474,4 +474,83 @@ void main() {
       semantics.dispose();
     }
   });
+
+  testWidgets('동적 폰트 로드로 systemFonts가 통지되면 메타데이터 폭 캐시를 무효화한다', (tester) async {
+    const dynamicFamily = 'TestDynamicPretendard';
+    const referenceFamily = 'TestReferencePretendard';
+
+    late BuildContext dynamicContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Theme(
+          data: ThemeData(fontFamily: dynamicFamily),
+          child: Scaffold(
+            body: Builder(
+              builder: (context) {
+                dynamicContext = context;
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // 폰트 로드 전 측정값(폴백 폰트 기준)을 캐시에 적재한다.
+    final beforeLoadScale = calculateMealCardMetadataScale(
+      dynamicContext,
+      cardWidth: 160,
+    );
+
+    // 번들 폰트를 동적으로 로드해 systemFonts 통지를 발생시킨다.
+    await tester.runAsync(() async {
+      final fontData = await rootBundle.load(
+        'assets/fonts/PretendardVariable.ttf',
+      );
+      await (FontLoader(dynamicFamily)..addFont(Future.value(fontData))).load();
+      await (FontLoader(
+        referenceFamily,
+      )..addFont(Future.value(fontData))).load();
+    });
+
+    final afterLoadScale = calculateMealCardMetadataScale(
+      dynamicContext,
+      cardWidth: 160,
+    );
+
+    late BuildContext referenceContext;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Theme(
+          data: ThemeData(fontFamily: referenceFamily),
+          child: Scaffold(
+            body: Builder(
+              builder: (context) {
+                referenceContext = context;
+                return const SizedBox();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final referenceScale = calculateMealCardMetadataScale(
+      referenceContext,
+      cardWidth: 160,
+    );
+
+    expect(afterLoadScale, isNot(equals(beforeLoadScale)));
+    expect(afterLoadScale, closeTo(referenceScale, 1e-9));
+  });
 }

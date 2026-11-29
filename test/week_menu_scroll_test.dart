@@ -1808,4 +1808,561 @@ void main() {
       closeTo(beforeY, 0.01),
     );
   });
+
+  testWidgets('경계 1 ULP 오차가 있는 화면에서 저녁·일요일 경계 휠 입력 시 예외가 없다', (tester) async {
+    Future<void> mountBoundary({
+      required Size physicalSize,
+      required double dpr,
+    }) async {
+      tester.view.physicalSize = physicalSize;
+      tester.view.devicePixelRatio = dpr;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ko'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: WeekMenuScaffold(
+            key: ValueKey(physicalSize),
+            mondayOfWeek: DateTime.utc(2026, 10, 5),
+            initialDayOfWeek: DayOfWeek.sun,
+            initialMealOfDay: MealOfDay.dinner,
+            mealFuture: Future.value(WeekMeal.empty()),
+            appInfo: Future.value(
+              AppInfo.fromJson({
+                'announcement': null,
+                'operatingHours': {
+                  'weekday': <String, dynamic>{},
+                  'weekend': <String, dynamic>{},
+                },
+              }),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // 1080×1888 @ DPR 3.0에서 세로 maxScrollExtent < 2 * viewportDimension (1 ULP 차이).
+    await mountBoundary(physicalSize: const Size(1080, 1888), dpr: 3.0);
+    final vPos = tester
+        .widget<NestedPageScrollView>(
+          find.byType(NestedPageScrollView).hitTestable().first,
+        )
+        .controller
+        .position;
+    expect(vPos.maxScrollExtent, lessThan(2 * vPos.viewportDimension));
+
+    await wheel(tester, const Offset(0, 50));
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    // 1072×1888 @ DPR 3.0에서 가로 maxScrollExtent < 6 * viewportDimension (1 ULP 차이).
+    await mountBoundary(physicalSize: const Size(1072, 1888), dpr: 3.0);
+    final hPos = tester
+        .widgetList<PageView>(find.byType(PageView))
+        .singleWhere((v) => v.scrollDirection == Axis.horizontal)
+        .controller!
+        .position;
+    expect(hPos.maxScrollExtent, lessThan(6 * hPos.viewportDimension));
+
+    await wheel(tester, const Offset(50, 0));
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (label, stepDurations) in [
+    ('즉시(0ms)', const <Duration>[]),
+    ('단일 30ms', const [Duration(milliseconds: 30)]),
+    (
+      '16ms+14ms 분할',
+      const [Duration(milliseconds: 16), Duration(milliseconds: 14)],
+    ),
+  ]) {
+    testWidgets('다른 요일에서 끼니 버튼을 $label 간격으로 연타 후 휠로 복귀하면 이전 요일 점심이 상단부터 열린다', (
+      tester,
+    ) async {
+      final meal = WeekMeal.empty();
+      for (final dayOfWeek in [DayOfWeek.mon, DayOfWeek.tue]) {
+        for (final mealOfDay in MealOfDay.values) {
+          meal[dayOfWeek][mealOfDay][Cafeteria.student].add(
+            Meal.regular(
+              menu: List.generate(
+                40,
+                (i) =>
+                    MealMenuItem(ko: '${dayOfWeek.name}-${mealOfDay.name}-$i'),
+              ),
+            ),
+          );
+        }
+      }
+      await mount(tester, weekMeal: meal);
+
+      // 월요일 저녁에서 위로 휠을 굴려 점심 하단(reverse=true)으로 진입한 뒤 100px 스크롤.
+      await tester.tap(find.byType(MealOfDaySwitchButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(MealOfDaySwitchButton));
+      await tester.pumpAndSettle();
+      await wheel(tester, const Offset(0, -100));
+      await tester.pumpAndSettle();
+      await wheel(tester, const Offset(0, -100));
+      await tester.pumpAndSettle();
+
+      SingleChildScrollView monLunchScroll() =>
+          tester.widget<SingleChildScrollView>(
+            find
+                .ancestor(
+                  of: find.text('mon-lunch-0'),
+                  matching: find.byType(SingleChildScrollView),
+                )
+                .first,
+          );
+      expect(monLunchScroll().reverse, isTrue);
+
+      // 화요일로 이동해 점심→저녁→아침 버튼을 연타한다.
+      await tester.tap(find.text('화'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(MealOfDaySwitchButton));
+      await tester.pump();
+      for (final step in stepDurations) {
+        await tester.pump(step);
+      }
+      await tester.tap(find.byType(MealOfDaySwitchButton));
+      await tester.pumpAndSettle();
+      expect(mealLabel(tester), '아침');
+
+      // 화요일 아침 끝에서 아래로 휠을 굴려 점심으로 이동한 뒤 월요일을 확인한다.
+      final tueBreakfast = tester
+          .widget<SingleChildScrollView>(
+            find
+                .ancestor(
+                  of: find.text('tue-breakfast-0'),
+                  matching: find.byType(SingleChildScrollView),
+                )
+                .first,
+          )
+          .controller!;
+      tueBreakfast.jumpTo(tueBreakfast.position.maxScrollExtent);
+      await tester.pump();
+      await wheel(tester, const Offset(0, 100));
+      await tester.pumpAndSettle();
+      expect(mealLabel(tester), '점심');
+
+      await tester.tap(find.text('월'));
+      await tester.pumpAndSettle();
+      expect(monLunchScroll().reverse, isFalse);
+    });
+  }
+
+  testWidgets('로딩 중 저녁에서 아침으로 버튼 전환 시 로딩 완료 후 활성·형제 요일 모두 첫 항목이 보인다', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final mealCompleter = Completer<WeekMeal>();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ko'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: WeekMenuScaffold(
+          mondayOfWeek: DateTime.utc(2026, 10, 5),
+          initialDayOfWeek: DayOfWeek.mon,
+          initialMealOfDay: MealOfDay.dinner,
+          mealFuture: mealCompleter.future,
+          appInfo: Future.value(
+            AppInfo.fromJson({
+              'announcement': null,
+              'operatingHours': {
+                'weekday': <String, dynamic>{},
+                'weekend': <String, dynamic>{},
+              },
+            }),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // 로딩 중 저녁 → 아침으로 전환한다.
+    await tester.tap(find.byType(MealOfDaySwitchButton));
+    await tester.pump();
+    expect(mealLabel(tester), '아침');
+
+    final meal = WeekMeal.empty();
+    for (final (dayOfWeek, prefix) in [
+      (DayOfWeek.mon, '월요일'),
+      (DayOfWeek.tue, '화요일'),
+    ]) {
+      meal[dayOfWeek][MealOfDay.breakfast][Cafeteria.student].add(
+        Meal.regular(
+          menu: List.generate(45, (i) => MealMenuItem(ko: '$prefix 아침 메뉴 $i')),
+        ),
+      );
+    }
+    mealCompleter.complete(meal);
+    await tester.pumpAndSettle();
+
+    final viewport = tester.getRect(find.byType(TabBarView));
+    final monFirst = find.text('월요일 아침 메뉴 0');
+    final monScroll = tester.widget<SingleChildScrollView>(
+      find
+          .ancestor(of: monFirst, matching: find.byType(SingleChildScrollView))
+          .first,
+    );
+    expect(monScroll.reverse, isFalse);
+    expect(monFirst.hitTestable(), findsOneWidget);
+    final monRect = tester.getRect(monFirst);
+    expect(monRect.top, greaterThanOrEqualTo(viewport.top));
+    expect(monRect.bottom, lessThanOrEqualTo(viewport.bottom));
+
+    await tester.tap(find.text('화'));
+    await tester.pumpAndSettle();
+    final tueFirst = find.text('화요일 아침 메뉴 0');
+    final tueScroll = tester.widget<SingleChildScrollView>(
+      find
+          .ancestor(of: tueFirst, matching: find.byType(SingleChildScrollView))
+          .first,
+    );
+    expect(tueScroll.reverse, isFalse);
+    expect(tueFirst.hitTestable(), findsOneWidget);
+    final tueRect = tester.getRect(tueFirst);
+    expect(tueRect.top, greaterThanOrEqualTo(viewport.top));
+    expect(tueRect.bottom, lessThanOrEqualTo(viewport.bottom));
+  });
+
+  testWidgets('세로 전환 직후 가로 플링으로 2칸 진입한 첫 프레임부터 수요일 현재 끼니 메뉴를 표시한다', (
+    tester,
+  ) async {
+    final meal = WeekMeal.empty();
+    for (final (dayOfWeek, prefix) in [
+      (DayOfWeek.mon, '월요일'),
+      (DayOfWeek.tue, '화요일'),
+      (DayOfWeek.wed, '수요일'),
+    ]) {
+      meal[dayOfWeek][MealOfDay.breakfast][Cafeteria.student].add(
+        Meal.regular(menu: [MealMenuItem(ko: '$prefix 아침 호박죽')]),
+      );
+      meal[dayOfWeek][MealOfDay.lunch][Cafeteria.student].add(
+        Meal.regular(menu: [MealMenuItem(ko: '$prefix 점심 닭갈비')]),
+      );
+    }
+    await mount(tester, weekMeal: meal);
+
+    // 월·화·수 모두 아침(0) 상태로 keep-alive 마운트해 둔다.
+    await tester.tap(find.text('화'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('수'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('월'));
+    await tester.pumpAndSettle();
+
+    // 월요일에서 점심(1)으로 휠 전환 중(아직 수요일 동기화 전) 가로 플링을 시작한다.
+    await wheel(tester, const Offset(0, 100));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    var gesture = await tester.startGesture(const Offset(350, 300));
+    await gesture.moveBy(const Offset(-30, 0));
+    await gesture.moveBy(const Offset(-240, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+
+    // 아직 tab.index가 월요일(0)인 정렬 도중 캐치해 수요일(2)로 넘긴다.
+    expect(day(tester), 0);
+    gesture = await tester.startGesture(const Offset(350, 300));
+    await gesture.moveBy(const Offset(-30, 0));
+    await gesture.moveBy(const Offset(-320, 0));
+
+    // 첫 프레임 페인트 전에 이미 수요일 컨트롤러가 점심(1)에 정렬돼 있어야 한다.
+    final views = tester
+        .widgetList<NestedPageScrollView>(
+          find.byType(NestedPageScrollView, skipOffstage: false),
+        )
+        .toList();
+    expect(views[2].controller.page, 1.0);
+
+    await tester.pump();
+    final viewport = tester.getRect(find.byType(TabBarView));
+    final wedLunchRect = tester.getRect(find.text('수요일 점심 닭갈비'));
+    expect(wedLunchRect.left, lessThan(viewport.right));
+    expect(wedLunchRect.right, greaterThan(viewport.left));
+    expect(wedLunchRect.top, greaterThanOrEqualTo(viewport.top));
+    expect(wedLunchRect.bottom, lessThanOrEqualTo(viewport.bottom));
+
+    final wedBreakfastFinder = find.text('수요일 아침 호박죽');
+    if (wedBreakfastFinder.evaluate().isNotEmpty) {
+      final breakfastRect = tester.getRect(wedBreakfastFinder);
+      expect(
+        breakfastRect.bottom <= viewport.top ||
+            breakfastRect.top >= viewport.bottom,
+        isTrue,
+      );
+    }
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('NestedPageScrollView에 메서드 tear-off builder를 넘겨도 부모 리빌드 시 갱신된다', (
+    tester,
+  ) async {
+    final controller = NestedPageScrollController(pageCount: 3);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _TearOffBuilderHost(label: '이전 메뉴', controller: controller),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('이전 메뉴-0'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: _TearOffBuilderHost(label: '갱신 메뉴', controller: controller),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('갱신 메뉴-0'), findsOneWidget);
+    expect(find.text('이전 메뉴-0'), findsNothing);
+  });
+
+  testWidgets('PageStorage 아래 재부착 시 _page == initialPage여도 그룹 페이지를 유지한다', (
+    tester,
+  ) async {
+    final group = NestedPageScrollControllerGroup(
+      count: 2,
+      pageCount: 3,
+      initialPage: 0,
+      activeIndex: 0,
+    );
+    addTearDown(group.dispose);
+    final bucket = PageStorageBucket();
+    var showSecond = true;
+    late StateSetter setHostState;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PageStorage(
+          bucket: bucket,
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              setHostState = setState;
+              return Row(
+                children: [
+                  Expanded(
+                    child: PageView(
+                      key: const PageStorageKey('day-0'),
+                      controller: group.getController(0),
+                      children: const [Text('0-0'), Text('0-1'), Text('0-2')],
+                    ),
+                  ),
+                  if (showSecond)
+                    Expanded(
+                      child: PageView(
+                        key: const PageStorageKey('day-1'),
+                        controller: group.getController(1),
+                        children: const [Text('1-0'), Text('1-1'), Text('1-2')],
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    unawaited(
+      group.animateToPage(
+        2,
+        duration: const Duration(milliseconds: 50),
+        curve: Curves.linear,
+        activeIndex: 0,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(group.getController(1).page, 2.0);
+
+    setHostState(() => showSecond = false);
+    await tester.pumpAndSettle();
+
+    unawaited(
+      group.animateToPage(
+        0,
+        duration: const Duration(milliseconds: 50),
+        curve: Curves.linear,
+        activeIndex: 0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    setHostState(() => showSecond = true);
+    await tester.pumpAndSettle();
+    expect(group.getController(1).page, 0.0);
+  });
+
+  testWidgets('형제 뷰 높이가 300에서 0으로 줄어든 사이 전환해도 복원 시 그룹 페이지에 동기화된다', (
+    tester,
+  ) async {
+    final group = NestedPageScrollControllerGroup(
+      count: 2,
+      pageCount: 3,
+      initialPage: 0,
+      activeIndex: 0,
+    );
+    addTearDown(group.dispose);
+    var siblingHeight = 300.0;
+    late StateSetter setHostState;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            setHostState = setState;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 150,
+                  height: 300,
+                  child: PageView(
+                    scrollDirection: Axis.vertical,
+                    controller: group.getController(0),
+                    children: const [Text('0-0'), Text('0-1'), Text('0-2')],
+                  ),
+                ),
+                SizedBox(
+                  width: 150,
+                  height: siblingHeight,
+                  child: PageView(
+                    scrollDirection: Axis.vertical,
+                    controller: group.getController(1),
+                    children: const [Text('1-0'), Text('1-1'), Text('1-2')],
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    setHostState(() => siblingHeight = 0.0);
+    await tester.pumpAndSettle();
+
+    unawaited(
+      group.animateToPage(
+        2,
+        duration: const Duration(milliseconds: 50),
+        curve: Curves.linear,
+        activeIndex: 0,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    setHostState(() => siblingHeight = 300.0);
+    await tester.pumpAndSettle();
+    expect(group.getController(1).page, 2.0);
+  });
+
+  testWidgets('같은 요일에서 끼니 버튼을 30ms 간격으로 연타해 돌아오면 출발 끼니가 상단부터 열린다', (
+    tester,
+  ) async {
+    final meal = WeekMeal.empty();
+    meal[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.student].add(
+      Meal.regular(
+        menu: List.generate(45, (i) => MealMenuItem(ko: '월요일 점심 메뉴 $i')),
+      ),
+    );
+    await mount(tester, weekMeal: meal);
+
+    // 월요일 저녁에서 위로 휠을 굴려 긴 점심 하단(reverse=true)으로 진입한다.
+    await tester.tap(find.byType(MealOfDaySwitchButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MealOfDaySwitchButton));
+    await tester.pumpAndSettle();
+    await wheel(tester, const Offset(0, -100));
+    await tester.pumpAndSettle();
+    expect(mealLabel(tester), '점심');
+
+    SingleChildScrollView monLunchScroll() =>
+        tester.widget<SingleChildScrollView>(
+          find
+              .ancestor(
+                of: find.text('월요일 점심 메뉴 0'),
+                matching: find.byType(SingleChildScrollView),
+              )
+              .first,
+        );
+    final viewport = tester.getRect(find.byType(TabBarView));
+    expect(monLunchScroll().reverse, isTrue);
+    expect(find.text('월요일 점심 메뉴 44').hitTestable(), findsOneWidget);
+
+    // 요일을 바꾸지 않고 30ms 간격으로 점심 → 저녁 → 아침 → 점심 버튼을 연타한다.
+    await tester.tap(find.byType(MealOfDaySwitchButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 30));
+    await tester.tap(find.byType(MealOfDaySwitchButton));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 30));
+    await tester.tap(find.byType(MealOfDaySwitchButton));
+    await tester.pumpAndSettle();
+
+    expect(day(tester), 0);
+    expect(mealLabel(tester), '점심');
+    expect(monLunchScroll().reverse, isFalse);
+
+    final firstItem = find.text('월요일 점심 메뉴 0');
+    final lastItem = find.text('월요일 점심 메뉴 44');
+    expect(firstItem.hitTestable(), findsOneWidget);
+    final firstRect = tester.getRect(firstItem);
+    expect(firstRect.top, greaterThanOrEqualTo(viewport.top));
+    expect(firstRect.bottom, lessThanOrEqualTo(viewport.bottom));
+
+    final lastRect = tester.getRect(lastItem);
+    expect(lastRect.top, greaterThanOrEqualTo(viewport.bottom));
+    expect(lastItem.hitTestable(), findsNothing);
+  });
+}
+
+class _TearOffBuilderHost extends StatefulWidget {
+  const _TearOffBuilderHost({required this.label, required this.controller});
+
+  final String label;
+  final NestedPageScrollController controller;
+
+  @override
+  State<_TearOffBuilderHost> createState() => _TearOffBuilderHostState();
+}
+
+class _TearOffBuilderHostState extends State<_TearOffBuilderHost> {
+  Widget _buildPage(BuildContext context, int pageIndex) {
+    return Text('${widget.label}-$pageIndex');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NestedPageScrollView(
+      controller: widget.controller,
+      onPageChanged: (_) {},
+      builder: _buildPage,
+    );
+  }
 }

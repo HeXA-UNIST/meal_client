@@ -309,12 +309,14 @@ class ResistantPageMotion {
   }
 
   void alignWheel(ScrollPosition position, double page) {
-    final pixels = page * position.viewportDimension;
+    final pixels = (page * position.viewportDimension)
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
     if ((position.pixels - pixels).abs() < 0.01) {
       if (position.pixels != pixels) {
-        position.setPixels(pixels);
-      }
-      if (position.isScrollingNotifier.value) {
+        // 경계 조기 반환으로 Idle/Hold 상태일 때도 활동 불변량을 깨지 않고 정렬한다.
+        position.jumpTo(pixels);
+      } else if (position.isScrollingNotifier.value) {
         (position as ScrollActivityDelegate).goIdle();
       }
       _stopTracking();

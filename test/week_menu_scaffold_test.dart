@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_client/domain/meal.dart';
+import 'package:meal_client/features/home/home_app_bar.dart';
 import 'package:meal_client/features/home/week_menu_scaffold.dart';
 import 'package:meal_client/features/info/app_info.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
@@ -156,5 +157,66 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Cannot load meal information.'), findsOneWidget);
+  });
+
+  testWidgets('DefaultTabController 길이 변경 후 AnimatedDateTitle이 해제되어도 예외가 없다', (
+    tester,
+  ) async {
+    final tabLength = ValueNotifier<int>(7);
+    final showTitle = ValueNotifier<bool>(true);
+    addTearDown(tabLength.dispose);
+    addTearDown(showTitle.dispose);
+    late TabController activeController;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ko'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ValueListenableBuilder<int>(
+          valueListenable: tabLength,
+          builder: (context, length, _) => DefaultTabController(
+            length: length,
+            child: Builder(
+              builder: (context) {
+                activeController = DefaultTabController.of(context);
+                return Scaffold(
+                  appBar: AppBar(
+                    title: ValueListenableBuilder<bool>(
+                      valueListenable: showTitle,
+                      builder: (context, visible, _) => visible
+                          ? AnimatedDateTitle(
+                              tabController: activeController,
+                              mondayOfWeek: DateTime(2026, 6, 15),
+                            )
+                          : const Text('숨김'),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('6월 15일'), findsOneWidget);
+
+    // DefaultTabController가 _copyWithAndDispose로 AnimationController를 이관한다.
+    tabLength.value = 6;
+    await tester.pump();
+
+    // 제목 위젯만 제거한 뒤 살아 있는 컨트롤러를 애니메이션해도 리스너가 남지 않아야 한다.
+    showTitle.value = false;
+    await tester.pump();
+
+    activeController.animateTo(2);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
   });
 }

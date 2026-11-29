@@ -222,7 +222,25 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
     bool allowWeekBoundary = true,
   }) {
     // 인접 요일이 화면에 들어오기 직전 현재 끼니와 맞춰 첫 프레임 깜빡임을 막는다.
-    widget.pageControllerGroup.syncSiblingsAround(widget.tabController.index);
+    // 가로 정렬 도중 캐치하면 tabController.index가 아직 이전 요일일 수 있으므로
+    // 실제 스크롤 위치(floor/ceil) 주변까지 함께 동기화한다.
+    final tabIndex = widget.tabController.index;
+    if (position.hasPixels &&
+        position.hasViewportDimension &&
+        position.viewportDimension > 0) {
+      final page = position.pixels / position.viewportDimension;
+      final floor = page.floor().clamp(0, widget.tabController.length - 1);
+      final ceil = page.ceil().clamp(0, widget.tabController.length - 1);
+      widget.pageControllerGroup.syncSiblingsAround(floor);
+      if (ceil != floor) {
+        widget.pageControllerGroup.syncSiblingsAround(ceil);
+      }
+      if (tabIndex != floor && tabIndex != ceil) {
+        widget.pageControllerGroup.syncSiblingsAround(tabIndex);
+      }
+    } else {
+      widget.pageControllerGroup.syncSiblingsAround(tabIndex);
+    }
     // 경계로 정렬 중인 새 터치는 첫 입력의 방향을 확인한 뒤 진입을 허용한다.
     double? settlingEdgeDirection;
     final releasedPixels = _touchReleasePixels;
@@ -486,7 +504,6 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
             meal: dayMeal.fromMealOfDay(MealOfDay.values[pageIndex]),
             mealOfDay: MealOfDay.values[pageIndex],
             targetDate: targetDate,
-            appInfo: widget.appInfo,
             resolvedAppInfo: _resolvedAppInfo,
             topPadding: widget.topPadding,
             currentKstDateTime: widget.currentKstDateTime,

@@ -6,6 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'resistant_page_motion.dart';
 import 'pointer_scroll_session.dart';
 
+// Dart VM·dart2js·Wasm 모두에서 pageCount == 32일 때 (1 << 32) 언더플로에
+// 의존하지 않도록 전체 페이지 비트마스크를 안전하게 생성한다.
+int _allPagesMask(int pageCount) =>
+    pageCount == 32 ? 0xFFFFFFFF : (1 << pageCount) - 1;
+
 /// 끼니(아침/점심/저녁) 페이지 전환을 담당하는 PageController.
 ///
 /// 스크롤 방향에 따라 각 페이지의 [reverse] 상태를 관리하여,
@@ -52,12 +57,13 @@ class NestedPageScrollController extends PageController {
     }
   }
 
-  void _prepareButtonMove() {
+  void _prepareButtonMove(int targetPage) {
     final currentPage =
         hasClients && position.hasPixels && position.hasViewportDimension
-        ? page!.round()
+        ? (page?.round() ?? initialPage)
         : initialPage;
-    final mask = ((1 << pageCount) - 1) & ~(1 << currentPage);
+    final mask =
+        (_allPagesMask(pageCount) & ~(1 << currentPage)) | (1 << targetPage);
     _resetReverseMask(mask, cancelInput: true);
   }
 
@@ -85,13 +91,23 @@ class NestedPageScrollController extends PageController {
     if (changed) notifyListeners();
   }
 
+  Future<void> _animateToPageWithMask(
+    int page, {
+    required Duration duration,
+    required Curve curve,
+    required int resetMask,
+  }) {
+    _resetReverseMask(resetMask, cancelInput: true);
+    return super.animateToPage(page, duration: duration, curve: curve);
+  }
+
   @override
   Future<void> animateToPage(
     int page, {
     required Duration duration,
     required Curve curve,
   }) {
-    _prepareButtonMove();
+    _prepareButtonMove(page);
     return super.animateToPage(page, duration: duration, curve: curve);
   }
 }
@@ -696,16 +712,17 @@ class _KeptAliveItemState extends State<_KeptAliveItem>
   @override
   void didUpdateWidget(_KeptAliveItem oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.builder != widget.builder ||
-        oldWidget.pageIndex != widget.pageIndex) {
-      _cachedChild = _PageContent(
-        builder: widget.builder,
-        pageIndex: widget.pageIndex,
-      );
-    }
+    // 상위 위젯이 리빌드될 때는 메서드 tear-off나 정적 builder도 최신 상태를
+    // 반영하도록 자식을 새로 감싼다. _reverse 토글은 setState만 타므로 캐시를 유지한다.
+    _cachedChild = _PageContent(
+      builder: widget.builder,
+      pageIndex: widget.pageIndex,
+    );
     if (oldWidget.pageController != widget.pageController) {
       oldWidget.pageController.removeListener(_onControllerChanged);
       widget.pageController.addListener(_onControllerChanged);
+      _reverse = widget.pageController.pageReversed(widget.pageIndex);
+    } else if (oldWidget.pageIndex != widget.pageIndex) {
       _reverse = widget.pageController.pageReversed(widget.pageIndex);
     }
   }
@@ -788,8 +805,8 @@ class NestedPageScrollControllerGroup {
   bool _isSyncing = false;
   ScrollPosition? _watchedActivePosition;
   bool _syncScheduled = false;
-  int _syncGeneration = 0;
   int _animateGeneration = 0;
+  int? _buttonTargetPage;
   bool _disposed = false;
 
   NestedPageScrollControllerGroup({
@@ -797,7 +814,7 @@ class NestedPageScrollControllerGroup {
     required int pageCount,
     int initialPage = 0,
     int? activeIndex,
-  }) : assert(pageCount <= 52),
+  }) : assert(pageCount <= 32),
        _pageCount = pageCount,
        _page = initialPage,
        _activeIndex = activeIndex ?? -1 {
@@ -819,7 +836,7 @@ class NestedPageScrollControllerGroup {
                 cancelInput: false,
               );
             }
-            if (_page != initialPage || !_isPositionAligned(position)) {
+            if (!_isPositionAligned(position)) {
               _controllers[index].jumpToPage(_page);
             }
           } finally {
@@ -865,7 +882,11 @@ class NestedPageScrollControllerGroup {
   }
 
   bool _isPositionAligned(ScrollPosition position) {
-    if (!position.hasPixels || !position.hasViewportDimension) return true;
+    if (!position.hasPixels ||
+        !position.hasViewportDimension ||
+        position.viewportDimension <= 0) {
+      return false;
+    }
     final targetPixels = _page * position.viewportDimension;
     return (position.pixels - targetPixels).abs() < _pixelAlignmentTolerance;
   }
@@ -899,10 +920,7 @@ class NestedPageScrollControllerGroup {
         cancelInput: controller.hasActiveInput,
       );
     }
-    final position = controller.position;
-    if (!position.hasPixels ||
-        !position.hasViewportDimension ||
-        !_isPositionAligned(position)) {
+    if (!_isPositionAligned(controller.position)) {
       controller.jumpToPage(_page);
     }
   }
@@ -964,9 +982,8 @@ class NestedPageScrollControllerGroup {
   void _scheduleNextSiblingSync() {
     if (_disposed || _syncScheduled || !_hasDirtyAttachedSiblings()) return;
     _syncScheduled = true;
-    final generation = _syncGeneration;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_disposed || generation != _syncGeneration) return;
+      if (_disposed) return;
       _syncScheduled = false;
       final active = _activeIndex;
       if (active >= 0 &&
@@ -983,9 +1000,7 @@ class NestedPageScrollControllerGroup {
       } finally {
         _isSyncing = false;
       }
-      if (_hasDirtyAttachedSiblings()) {
-        _scheduleNextSiblingSync();
-      }
+      _scheduleNextSiblingSync();
     });
     WidgetsBinding.instance.scheduleFrame();
   }
@@ -995,7 +1010,7 @@ class NestedPageScrollControllerGroup {
   void syncSiblingsAround(int index) {
     _isSyncing = true;
     try {
-      for (final neighbor in [index - 1, index + 1]) {
+      for (final neighbor in [index - 1, index, index + 1]) {
         if (neighbor >= 0 &&
             neighbor < _controllers.length &&
             _dirtySiblings[neighbor]) {
@@ -1011,6 +1026,7 @@ class NestedPageScrollControllerGroup {
   void setActiveIndex(int index) {
     final previousIndex = _activeIndex;
     _activeIndex = index;
+    _buttonTargetPage = null;
     _unwatchActiveScroll();
     _isSyncing = true;
     try {
@@ -1023,20 +1039,27 @@ class NestedPageScrollControllerGroup {
         }
       }
       _syncControllerAt(index);
+      // 연속 가로 스와이프·플링으로 인접 요일이 바로 진입해도
+      // 첫 프레임에 이전 끼니가 노출되지 않도록 좌우 dirty 요일을 즉시 맞춘다.
+      for (final neighbor in [index - 1, index + 1]) {
+        if (neighbor >= 0 &&
+            neighbor < _controllers.length &&
+            _dirtySiblings[neighbor]) {
+          _syncControllerAt(neighbor);
+        }
+      }
     } finally {
       _isSyncing = false;
     }
-    if (_hasDirtyAttachedSiblings()) {
-      _scheduleNextSiblingSync();
-    }
+    _scheduleNextSiblingSync();
   }
 
   NestedPageScrollController getController(int index) => _controllers[index];
 
   void dispose() {
     _disposed = true;
-    _syncGeneration++;
     _animateGeneration++;
+    _buttonTargetPage = null;
     _unwatchActiveScroll();
     for (final controller in _controllers) {
       controller.dispose();
@@ -1054,11 +1077,11 @@ class NestedPageScrollControllerGroup {
     int? activeIndex,
   }) async {
     // 로딩 중 아직 연결된 뷰가 없어도 이후 onAttach가 마지막 선택을 복원한다.
-    final fromPage = activeIndex != null
-        ? (_readPage(_controllers[activeIndex])?.round() ?? _page)
-        : _page;
+    // 연속 버튼 연타 중 첫 프레임 리스너가 _page를 이전 반올림 페이지로 되돌릴 수 있어
+    // 진행 중인 버튼 전환의 논리 목표 페이지(_buttonTargetPage)를 우선 사용한다.
+    final fromPage = _buttonTargetPage ?? _page;
     final resetMask =
-        (((1 << _pageCount) - 1) & ~(1 << fromPage)) | (1 << page);
+        (_allPagesMask(_pageCount) & ~(1 << fromPage)) | (1 << page);
     _page = page;
     final generation = ++_animateGeneration;
     _unwatchActiveScroll();
@@ -1069,27 +1092,40 @@ class NestedPageScrollControllerGroup {
     _isSyncing = true;
     try {
       if (activeIndex != null) {
-        _markSiblingsDirty(except: activeIndex, resetMask: resetMask);
-        _dirtySiblings[activeIndex] = false;
-        _pendingResetMask[activeIndex] = 0;
         final activeController = _controllers[activeIndex];
         if (activeController.hasClients) {
+          _markSiblingsDirty(except: activeIndex, resetMask: resetMask);
+          _dirtySiblings[activeIndex] = false;
+          _pendingResetMask[activeIndex] = 0;
           futures.add(
-            activeController.animateToPage(
+            activeController._animateToPageWithMask(
               page,
               duration: duration,
               curve: curve,
+              resetMask: resetMask,
             ),
           );
+        } else {
+          // 로딩 중 아직 부착되지 않은 활성 요일도 onAttach에서 방향을 초기화한다.
+          _markSiblingsDirty(except: null, resetMask: resetMask);
         }
       } else {
         for (var i = 0; i < _controllers.length; i++) {
+          final controller = _controllers[i];
+          if (!controller.hasClients) {
+            _dirtySiblings[i] = true;
+            _pendingResetMask[i] |= resetMask;
+            continue;
+          }
           _dirtySiblings[i] = false;
           _pendingResetMask[i] = 0;
-          final controller = _controllers[i];
-          if (!controller.hasClients) continue;
           futures.add(
-            controller.animateToPage(page, duration: duration, curve: curve),
+            controller._animateToPageWithMask(
+              page,
+              duration: duration,
+              curve: curve,
+              resetMask: resetMask,
+            ),
           );
         }
       }
@@ -1098,16 +1134,20 @@ class NestedPageScrollControllerGroup {
     }
 
     if (futures.isEmpty) {
-      if (!_disposed && _hasDirtyAttachedSiblings()) {
-        _scheduleNextSiblingSync();
-      }
+      _buttonTargetPage = null;
+      _scheduleNextSiblingSync();
       return;
     }
 
-    await Future.wait(futures);
-    if (!_disposed &&
-        generation == _animateGeneration &&
-        _hasDirtyAttachedSiblings()) {
+    _buttonTargetPage = page;
+    try {
+      await Future.wait(futures);
+    } finally {
+      if (generation == _animateGeneration) {
+        _buttonTargetPage = null;
+      }
+    }
+    if (generation == _animateGeneration) {
       _scheduleNextSiblingSync();
     }
   }

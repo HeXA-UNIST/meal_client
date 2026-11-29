@@ -98,71 +98,68 @@ class DayOfWeekTabBar extends StatelessWidget implements PreferredSizeWidget {
         ? const Color(0xFF737373)
         : const Color(0xFFAAAAAA);
 
-    return PreferredSize(
-      preferredSize: _preferredSize,
-      child: SizedBox(
-        height: 44,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          // 가로 스크롤 중 인디케이터와 탭 텍스트 애니메이션이 매 프레임
-          // AppBar·Scaffold 전체를 다시 그리지 않도록 페인트 경계를 분리한다.
-          child: RepaintBoundary(
-            child: Material(
-              color: colorScheme.surfaceContainer,
-              shape: const StadiumBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: TabBar(
-                onTap: onTap,
-                tabs: List.generate(labels.length, (index) {
-                  final isToday = DayOfWeek.values[index] == today;
-                  // 인디케이터가 바 양 끝 4px 안쪽을 7등분해 그리므로,
-                  // 각 요일 텍스트도 화면 폭과 무관한 상수만큼 옮겨 알약 중앙에 맞춘다.
-                  final labelOffset =
-                      directionSign *
-                      _indicatorInset *
-                      (1 - (2 * index + 1) / labels.length);
-                  final label = Text(
-                    labels[index],
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                    // 오늘인 요일은 w800으로 굵게 표시한다.
-                    style: isToday
-                        ? const TextStyle(fontWeight: FontWeight.w800)
-                        : null,
-                  );
-                  return Tab(
-                    child: labelOffset == 0
-                        ? label
-                        : Transform.translate(
-                            offset: Offset(labelOffset, 0),
-                            child: label,
-                          ),
-                  );
-                }),
-                labelColor: colorScheme.onPrimaryContainer,
-                unselectedLabelColor: unselectedLabelColor,
-                indicatorSize: TabBarIndicatorSize.tab,
-                // 터치·호버 영역은 바의 양 끝까지 채우고, 선택 알약은 상하·양 끝만
-                // 4px 안쪽으로 그려 칸마다 폭이 과도하게 좁아지지 않게 한다.
-                indicatorPadding: const EdgeInsets.symmetric(
-                  vertical: _indicatorInset,
-                ),
-                indicator: _DayOfWeekTabIndicator(
-                  color: colorScheme.primaryContainer,
-                  tabCount: labels.length,
-                  horizontalInset: _indicatorInset,
-                ),
-                labelStyle: theme.textTheme.titleSmall!.copyWith(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-                labelPadding: EdgeInsets.zero,
-                overlayColor: _overlayColor,
-                splashFactory: NoSplash.splashFactory,
-                splashBorderRadius: BorderRadius.circular(128),
-                dividerHeight: 0,
-                controller: tabController,
+    return SizedBox(
+      height: 44,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        // 가로 스크롤 중 인디케이터와 탭 텍스트 애니메이션이 매 프레임
+        // AppBar·Scaffold 전체를 다시 그리지 않도록 페인트 경계를 분리한다.
+        child: RepaintBoundary(
+          child: Material(
+            color: colorScheme.surfaceContainer,
+            shape: const StadiumBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: TabBar(
+              onTap: onTap,
+              tabs: List.generate(labels.length, (index) {
+                final isToday = DayOfWeek.values[index] == today;
+                // 인디케이터가 바 양 끝 4px 안쪽을 7등분해 그리므로,
+                // 각 요일 텍스트도 화면 폭과 무관한 상수만큼 옮겨 알약 중앙에 맞춘다.
+                final labelOffset =
+                    directionSign *
+                    _indicatorInset *
+                    (1 - (2 * index + 1) / labels.length);
+                final label = Text(
+                  labels[index],
+                  softWrap: false,
+                  overflow: TextOverflow.fade,
+                  // 오늘인 요일은 w800으로 굵게 표시한다.
+                  style: isToday
+                      ? const TextStyle(fontWeight: FontWeight.w800)
+                      : null,
+                );
+                return Tab(
+                  child: labelOffset == 0
+                      ? label
+                      : Transform.translate(
+                          offset: Offset(labelOffset, 0),
+                          child: label,
+                        ),
+                );
+              }),
+              labelColor: colorScheme.onPrimaryContainer,
+              unselectedLabelColor: unselectedLabelColor,
+              indicatorSize: TabBarIndicatorSize.tab,
+              // 터치·호버 영역은 바의 양 끝까지 채우고, 선택 알약은 상하·양 끝만
+              // 4px 안쪽으로 그려 칸마다 폭이 과도하게 좁아지지 않게 한다.
+              indicatorPadding: const EdgeInsets.symmetric(
+                vertical: _indicatorInset,
               ),
+              indicator: _DayOfWeekTabIndicator(
+                color: colorScheme.primaryContainer,
+                tabCount: labels.length,
+                horizontalInset: _indicatorInset,
+              ),
+              labelStyle: theme.textTheme.titleSmall!.copyWith(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+              labelPadding: EdgeInsets.zero,
+              overlayColor: _overlayColor,
+              splashFactory: NoSplash.splashFactory,
+              splashBorderRadius: BorderRadius.circular(128),
+              dividerHeight: 0,
+              controller: tabController,
             ),
           ),
         ),
@@ -252,6 +249,9 @@ class _AnimatedDateTitleState extends State<AnimatedDateTitle> {
   static const _titleStyle = TextStyle(fontWeight: FontWeight.w700);
 
   late int _displayIndex;
+  // DefaultTabController 교체 시 구 컨트롤러의 animation이 먼저 비워질 수 있어
+  // 실제 구독한 Animation 참조를 따로 보관해 정확히 해제한다.
+  Animation<double>? _animation;
   Locale? _cachedLocale;
   DateTime? _cachedMonday;
   List<String> _dateLabels = const [];
@@ -270,12 +270,14 @@ class _AnimatedDateTitleState extends State<AnimatedDateTitle> {
 
   void _attach(TabController controller) {
     controller.addListener(_onTick);
-    controller.animation?.addListener(_onTick);
+    _animation = controller.animation;
+    _animation?.addListener(_onTick);
   }
 
   void _detach(TabController controller) {
     controller.removeListener(_onTick);
-    controller.animation?.removeListener(_onTick);
+    _animation?.removeListener(_onTick);
+    _animation = null;
   }
 
   void _onTick() {
@@ -299,6 +301,11 @@ class _AnimatedDateTitleState extends State<AnimatedDateTitle> {
     if (oldWidget.tabController != widget.tabController) {
       _detach(oldWidget.tabController);
       _attach(widget.tabController);
+      _displayIndex = _resolveDisplayIndex();
+    } else if (_animation != widget.tabController.animation) {
+      _animation?.removeListener(_onTick);
+      _animation = widget.tabController.animation;
+      _animation?.addListener(_onTick);
       _displayIndex = _resolveDisplayIndex();
     }
   }
