@@ -81,6 +81,7 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
   int _mealTransitionId = 0;
   int? _activeMealTransition;
   final ValueNotifier<bool> _mealTransitionActive = ValueNotifier(false);
+  final ValueNotifier<bool> _drawerOpen = ValueNotifier(false);
   bool _horizontalInputActive = false;
 
   @override
@@ -205,7 +206,7 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
       );
     }
 
-    return Actions(
+    final scaffold = Actions(
       actions: <Type, Action<Intent>>{
         ScrollIntent: _ActiveMealScrollAction(
           isDrawerOpen: () => _scaffoldKey.currentState?.isDrawerOpen ?? false,
@@ -224,6 +225,11 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
         child: Scaffold(
           key: _scaffoldKey,
           drawer: widget.drawer,
+          onDrawerChanged: widget.drawer == null
+              ? null
+              : (isOpened) {
+                  _drawerOpen.value = isOpened;
+                },
           appBar: AppBar(
             toolbarHeight: 52,
             titleSpacing: 0,
@@ -286,6 +292,28 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
           ),
           body: body,
         ),
+      ),
+    );
+
+    if (widget.drawer == null) {
+      return scaffold;
+    }
+
+    // Flutter의 LocalHistoryRoute.addLocalHistoryEntry는 NavigationNotification을
+    // 발송하지 않아, Android Predictive Back 환경에서 루트 화면의 Drawer가 열린 채
+    // 뒤로가기를 누르면 드로어가 닫히지 않고 앱이 종료된다(flutter/flutter#183304).
+    // 드로어 열림 상태만 PopScope에 연결해 본문 리빌드 없이 프레임워크 뒤로가기 처리 여부를 동기화한다.
+    return ValueListenableBuilder<bool>(
+      valueListenable: _drawerOpen,
+      child: scaffold,
+      builder: (context, isDrawerOpen, child) => PopScope(
+        canPop: !isDrawerOpen,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) {
+            _scaffoldKey.currentState?.closeDrawer();
+          }
+        },
+        child: child!,
       ),
     );
   }
@@ -399,11 +427,20 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
   }
 
   @override
+  void didUpdateWidget(WeekMenuScaffold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.drawer == null && _drawerOpen.value) {
+      _drawerOpen.value = false;
+    }
+  }
+
+  @override
   void dispose() {
     _tabController.dispose();
     _mealOfDayPageControllerGroup.dispose();
     _mealOfDayNotifier.dispose();
     _mealTransitionActive.dispose();
+    _drawerOpen.dispose();
     super.dispose();
   }
 }

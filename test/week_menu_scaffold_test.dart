@@ -219,4 +219,54 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('루트 화면에서 드로어가 열리면 뒤로가기 처리 가능 상태를 알리고 뒤로가기 시 드로어만 닫는다', (
+    tester,
+  ) async {
+    final notifications = <bool>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ko'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        onNavigationNotification: (notification) {
+          notifications.add(notification.canHandlePop);
+          return true;
+        },
+        home: WeekMenuScaffold(
+          mondayOfWeek: DateTime(2026, 6, 22),
+          initialDayOfWeek: DayOfWeek.mon,
+          initialMealOfDay: MealOfDay.breakfast,
+          mealFuture: Future.value(WeekMeal.empty()),
+          appInfo: Future.value(_emptyAppInfo()),
+          drawer: const Drawer(child: Text('메뉴 드로어')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(notifications, isNotEmpty);
+    expect(notifications.last, isFalse);
+
+    tester.state<ScaffoldState>(find.byType(Scaffold)).openDrawer();
+    await tester.pumpAndSettle();
+
+    expect(find.text('메뉴 드로어'), findsOneWidget);
+    expect(notifications.last, isTrue);
+
+    final handled = await Navigator.of(tester.element(find.byType(Scaffold)))
+        .maybePop();
+    await tester.pumpAndSettle();
+
+    expect(handled, isTrue);
+    expect(
+      tester.state<ScaffoldState>(find.byType(Scaffold)).isDrawerOpen,
+      isFalse,
+    );
+    expect(notifications.last, isFalse);
+  });
 }

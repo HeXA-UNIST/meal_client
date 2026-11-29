@@ -1,5 +1,3 @@
-import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,16 +24,6 @@ const _pretendardTextTheme = TextTheme(
   bodySmall: TextStyle(fontWeight: FontWeight.w500),
 );
 
-const _defaultPageTransitionsTheme = PageTransitionsTheme();
-
-// Flutter 기본 플랫폼 전환은 유지하고 Android만 Cupertino 슬라이드로 교체한다.
-final _pageTransitionsTheme = PageTransitionsTheme(
-  builders: {
-    ..._defaultPageTransitionsTheme.builders,
-    TargetPlatform.android: const CupertinoPageTransitionsBuilder(),
-  },
-);
-
 ThemeData _buildTheme(Brightness brightness) {
   final isLight = brightness == Brightness.light;
   final colorScheme =
@@ -58,7 +46,6 @@ ThemeData _buildTheme(Brightness brightness) {
     textTheme: _pretendardTextTheme,
     primaryTextTheme: _pretendardTextTheme,
     brightness: brightness,
-    pageTransitionsTheme: _pageTransitionsTheme,
     colorScheme: colorScheme,
     dialogTheme: DialogThemeData(backgroundColor: colorScheme.surfaceContainer),
   );
