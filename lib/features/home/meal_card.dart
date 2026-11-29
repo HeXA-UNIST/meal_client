@@ -61,12 +61,31 @@ TextStyle _effectiveTextStyle(BuildContext context, TextStyle style) {
       );
 }
 
-double _measureTextWidth(BuildContext context, String text, TextStyle style) {
+typedef _MetadataWidthKey = (
+  TextStyle operatingTimeStyle,
+  TextStyle kcalStyle,
+  TextDirection textDirection,
+  Locale locale,
+  TextScaler textScaler,
+);
+
+// 화면의 모든 식단 페이지가 같은 worst-case 문자열 폭을 공유하므로,
+// 스타일·접근성 설정별 측정 결과를 재사용해 TextPainter.layout 반복을 줄인다.
+final _metadataNaturalWidthCache = <_MetadataWidthKey, double>{};
+const _maxMetadataWidthCacheEntries = 16;
+
+double _measureEffectiveTextWidth({
+  required String text,
+  required TextStyle style,
+  required TextDirection textDirection,
+  required Locale locale,
+  required TextScaler textScaler,
+}) {
   final painter = TextPainter(
-    text: TextSpan(text: text, style: _effectiveTextStyle(context, style)),
-    textDirection: Directionality.of(context),
-    locale: Localizations.localeOf(context),
-    textScaler: MediaQuery.textScalerOf(context),
+    text: TextSpan(text: text, style: style),
+    textDirection: textDirection,
+    locale: locale,
+    textScaler: textScaler,
   );
   try {
     painter.layout();
@@ -102,20 +121,49 @@ double _calculateMetadataScale(
   required double availableWidth,
 }) {
   final theme = Theme.of(context);
-  final operatingTimeStyle = _operatingTimeTextStyle(
-    theme,
-    _metadataColor(theme),
+  final operatingTimeStyle = _effectiveTextStyle(
+    context,
+    _operatingTimeTextStyle(theme, _metadataColor(theme)),
   );
-  final kcalStyle = _kcalTextStyle(theme);
+  final kcalStyle = _effectiveTextStyle(context, _kcalTextStyle(theme));
+  final textDirection = Directionality.of(context);
+  final locale = Localizations.localeOf(context);
+  final textScaler = MediaQuery.textScalerOf(context);
+  final key = (
+    operatingTimeStyle,
+    kcalStyle,
+    textDirection,
+    locale,
+    textScaler,
+  );
   // 실제 카드에 운영시간이나 kcal가 없더라도 둘 다 있는 최악의 경우를 기준으로
   // 계산한다. 그래야 데이터 유무에 따라 카드마다 글자 크기가 달라지지 않는다.
   // 색상은 글자 폭에 영향을 주지 않으므로 운영 중이 아닌 기본 색상을 사용한다.
-  final naturalWidth =
-      _metadataIconSize +
-      _metadataIconGap +
-      _measureTextWidth(context, _worstCaseTimeLabel, operatingTimeStyle) +
-      _metadataKcalGap +
-      _measureTextWidth(context, _worstCaseKcalText, kcalStyle);
+  var naturalWidth = _metadataNaturalWidthCache[key];
+  if (naturalWidth == null) {
+    naturalWidth =
+        _metadataIconSize +
+        _metadataIconGap +
+        _measureEffectiveTextWidth(
+          text: _worstCaseTimeLabel,
+          style: operatingTimeStyle,
+          textDirection: textDirection,
+          locale: locale,
+          textScaler: textScaler,
+        ) +
+        _metadataKcalGap +
+        _measureEffectiveTextWidth(
+          text: _worstCaseKcalText,
+          style: kcalStyle,
+          textDirection: textDirection,
+          locale: locale,
+          textScaler: textScaler,
+        );
+    if (_metadataNaturalWidthCache.length >= _maxMetadataWidthCacheEntries) {
+      _metadataNaturalWidthCache.remove(_metadataNaturalWidthCache.keys.first);
+    }
+    _metadataNaturalWidthCache[key] = naturalWidth;
+  }
   return availableWidth >= naturalWidth ? 1.0 : availableWidth / naturalWidth;
 }
 
@@ -484,6 +532,119 @@ class MealCard extends StatelessWidget {
       }
     }
 
+    final scopedScale = MealCardMetadataScaleScope.maybeOf(context);
+    Widget buildMetadataRow(double scale) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: operatingTimeLabel == null
+                ? const SizedBox()
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Icon(
+                        // 운영 여부를 색상뿐 아니라 아이콘 모양으로도
+                        // 구분해 색각 이상 사용자도 상태를 알 수 있게 한다.
+                        isOperating ? Icons.restaurant : Icons.access_time,
+                        size: _metadataIconSize * scale,
+                        color: operatingTimeColor,
+                      ),
+                      SizedBox(width: _metadataIconGap * scale),
+                      Flexible(
+                        child: Semantics(
+                          container: true,
+                          child: Text(
+                            operatingTimeLabel!,
+                            semanticsLabel:
+                                '$operatingTimeLabel, ${isOperating ? l10n.cafeteriaOperating : l10n.cafeteriaNotOperating}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: operatingTimeStyle.copyWith(
+                              fontSize: operatingTimeStyle.fontSize! * scale,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+          if (kcalText != null) SizedBox(width: _metadataKcalGap * scale),
+          if (kcalText != null)
+            Text(
+              kcalText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: kcalStyle.copyWith(fontSize: kcalStyle.fontSize! * scale),
+            ),
+        ],
+      );
+    }
+
+    final cardContent = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // ColoredBox 대신 Ink를 사용: ColoredBox는 일반 자식으로 그려져
+        // Material의 잉크 스플래시보다 항상 위에 칠해지므로 타이틀 바
+        // 영역에서 롱프레스 효과가 가려진다. Ink는 배경을 Material의
+        // 잉크 피처로 등록해 스플래시와 같은 레이어에서 그려지게 한다.
+        Ink(
+          color: primaryHsl
+              .withSaturation(0.5)
+              .withLightness(isLight ? 0.94 : 0.06)
+              .toColor(),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+            child: Center(
+              child: Text(
+                title,
+                style: theme.textTheme.titleSmall!.copyWith(
+                  // #006B42 = oklch(0.465091 0.107810 158.53).
+                  // sRGB 최대 채도에 가깝고 #E8F7F2에서 APCA Lc 75.26이다.
+                  color: isLight
+                      ? const Color(0xFF006B42)
+                      : primaryHsl
+                            .withSaturation(0.8)
+                            .withLightness(0.7)
+                            .toColor(),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ),
+        ...menuWidgets,
+        const SizedBox(height: 8),
+        Flexible(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _metadataHorizontalPadding,
+                vertical: 4,
+              ),
+              // 일반 식단 화면에서는 상위 Table이 모든 카드에 같은 배율을
+              // 제공하므로 LayoutBuilder 없이 바로 배치해 Table의 2패스
+              // intrinsicHeight 레이아웃 중 중복 빌드를 피한다.
+              // 단독으로 사용할 때만 현재 카드의 가용 폭으로 계산한다.
+              child: scopedScale != null
+                  ? buildMetadataRow(scopedScale)
+                  : LayoutBuilder(
+                      builder: (context, constraints) => buildMetadataRow(
+                        _calculateMetadataScale(
+                          context,
+                          availableWidth: constraints.maxWidth,
+                        ),
+                      ),
+                    ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+
     return Card.filled(
       color: theme.colorScheme.surfaceContainer,
       margin: margin,
@@ -494,130 +655,10 @@ class MealCard extends StatelessWidget {
       elevation: 1,
       shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.16667),
       surfaceTintColor: Colors.transparent,
-      child: _LongPressSplash(
-        onLongPress: onLongPress,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ColoredBox 대신 Ink를 사용: ColoredBox는 일반 자식으로 그려져
-            // Material의 잉크 스플래시보다 항상 위에 칠해지므로 타이틀 바
-            // 영역에서 롱프레스 효과가 가려진다. Ink는 배경을 Material의
-            // 잉크 피처로 등록해 스플래시와 같은 레이어에서 그려지게 한다.
-            Ink(
-              color: primaryHsl
-                  .withSaturation(0.5)
-                  .withLightness(isLight ? 0.94 : 0.06)
-                  .toColor(),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 8,
-                  horizontal: 16,
-                ),
-                child: Center(
-                  child: Text(
-                    title,
-                    style: theme.textTheme.titleSmall!.copyWith(
-                      // #006B42 = oklch(0.465091 0.107810 158.53).
-                      // sRGB 최대 채도에 가깝고 #E8F7F2에서 APCA Lc 75.26이다.
-                      color: isLight
-                          ? const Color(0xFF006B42)
-                          : primaryHsl
-                                .withSaturation(0.8)
-                                .withLightness(0.7)
-                                .toColor(),
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            ...menuWidgets,
-            const SizedBox(height: 8),
-            Flexible(
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: _metadataHorizontalPadding,
-                    vertical: 4,
-                  ),
-                  // 일반 식단 화면에서는 상위 Table이 모든 카드에 같은 배율을
-                  // 제공한다. MealCard를 테스트·프리뷰 등에서 단독으로 사용할 때는
-                  // Scope가 없으므로 현재 카드의 실제 가용 폭으로 같은 worst-case
-                  // 계산을 수행한다. 어느 경로든 하나의 배율을 아이콘·운영시간·
-                  // 칼로리에 함께 적용해 요소별 글자 크기가 어긋나지 않게 한다.
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final scale =
-                          MealCardMetadataScaleScope.maybeOf(context) ??
-                          _calculateMetadataScale(
-                            context,
-                            availableWidth: constraints.maxWidth,
-                          );
-
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: operatingTimeLabel == null
-                                ? const SizedBox()
-                                : Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        // 운영 여부를 색상뿐 아니라 아이콘 모양으로도
-                                        // 구분해 색각 이상 사용자도 상태를 알 수 있게 한다.
-                                        isOperating
-                                            ? Icons.restaurant
-                                            : Icons.access_time,
-                                        size: _metadataIconSize * scale,
-                                        color: operatingTimeColor,
-                                      ),
-                                      SizedBox(width: _metadataIconGap * scale),
-                                      Flexible(
-                                        child: Semantics(
-                                          container: true,
-                                          child: Text(
-                                            operatingTimeLabel!,
-                                            semanticsLabel:
-                                                '$operatingTimeLabel, ${isOperating ? l10n.cafeteriaOperating : l10n.cafeteriaNotOperating}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: operatingTimeStyle.copyWith(
-                                              fontSize:
-                                                  operatingTimeStyle.fontSize! *
-                                                  scale,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                          ),
-                          if (kcalText != null)
-                            SizedBox(width: _metadataKcalGap * scale),
-                          if (kcalText != null)
-                            Text(
-                              kcalText,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: kcalStyle.copyWith(
-                                fontSize: kcalStyle.fontSize! * scale,
-                              ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
+      // 웹 등 롱프레스 공유가 꺼진 환경에서는 불필요한 GestureDetector 트리를 생략한다.
+      child: onLongPress == null
+          ? cardContent
+          : _LongPressSplash(onLongPress: onLongPress, child: cardContent),
     );
   }
 }

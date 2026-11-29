@@ -20,9 +20,14 @@ class NestedPageScrollController extends PageController {
   WheelScrollTarget? wheelTarget;
   VoidCallback? _cancelWheel;
   ScrollPosition? Function()? _activeInnerPosition;
+  bool Function()? _hasActiveInput;
 
   /// 현재 선택된 끼니 페이지 내부 스크롤 위치. 키보드 스크롤에서 사용한다.
   ScrollPosition? get activeInnerPosition => _activeInnerPosition?.call();
+
+  bool get hasActiveInput =>
+      (_hasActiveInput?.call() ?? false) ||
+      (hasClients && position.isScrollingNotifier.value);
 
   void cancelUserInput({bool keepWeekWheel = false}) {
     if (!keepWeekWheel) _cancelWheel?.call();
@@ -30,13 +35,29 @@ class NestedPageScrollController extends PageController {
     notifyListeners();
   }
 
+  void _resetReverseForButton({required bool cancelInput}) {
+    if (cancelInput) {
+      _cancelWheel?.call();
+      navigationRevision++;
+    }
+    final currentPage = hasClients && position.hasPixels
+        ? page!.round()
+        : initialPage;
+    var changed = false;
+    for (var i = 0; i < pageCount; i++) {
+      if (i == currentPage) continue;
+      if (_reverseList[i]) {
+        _reverseList[i] = false;
+        changed = true;
+      }
+    }
+    if (cancelInput || changed) {
+      notifyListeners();
+    }
+  }
+
   void _prepareButtonMove() {
-    _cancelWheel?.call();
-    navigationRevision++;
-    final currentPage = page!.round();
-    _reverseList.fillRange(0, currentPage, false);
-    _reverseList.fillRange(currentPage + 1, pageCount, false);
-    notifyListeners();
+    _resetReverseForButton(cancelInput: true);
   }
 
   NestedPageScrollController({
@@ -51,9 +72,16 @@ class NestedPageScrollController extends PageController {
   bool pageReversed(int page) => _reverseList[page];
 
   void outerScrollStart(int pageIndex) {
-    _reverseList.fillRange(0, pageIndex, true);
-    _reverseList.fillRange(pageIndex + 1, pageCount, false);
-    notifyListeners();
+    var changed = false;
+    for (var i = 0; i < pageCount; i++) {
+      if (i == pageIndex) continue;
+      final next = i < pageIndex;
+      if (_reverseList[i] != next) {
+        _reverseList[i] = next;
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
   }
 
   @override
@@ -123,6 +151,8 @@ class _NestedPageScrollViewState extends State<NestedPageScrollView>
   double _deferredDy = 0;
   int _inputEpoch = 0;
   bool _deferredUpdateScheduled = false;
+  ScrollableState? _horizontalScrollable;
+  NavigatorState? _navigator;
 
   @override
   void initState() {
@@ -132,12 +162,46 @@ class _NestedPageScrollViewState extends State<NestedPageScrollView>
     widget.controller.wheelTarget = _wheelTarget;
     widget.controller._cancelWheel = _pointerSession.reset;
     widget.controller._activeInnerPosition = _currentInnerPosition;
+    widget.controller._hasActiveInput = _hasActiveInput;
     scrollControllers = List.generate(
       widget.controller.pageCount,
       (_) => ScrollController(),
       growable: false,
     );
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _horizontalScrollable = Scrollable.maybeOf(context, axis: Axis.horizontal);
+    _navigator = Navigator.maybeOf(context);
+  }
+
+  ScrollPosition? get _horizontalPosition {
+    final scrollable = _horizontalScrollable;
+    if (scrollable != null && scrollable.mounted) {
+      return scrollable.position;
+    }
+    _horizontalScrollable = Scrollable.maybeOf(context, axis: Axis.horizontal);
+    return _horizontalScrollable?.position;
+  }
+
+  NavigatorState? get _currentNavigator {
+    final navigator = _navigator;
+    if (navigator != null && navigator.mounted) {
+      return navigator;
+    }
+    _navigator = Navigator.maybeOf(context);
+    return _navigator;
+  }
+
+  bool _hasActiveInput() =>
+      _touchScrolling ||
+      _pointerScrolling ||
+      _pageMotion.isInputActive ||
+      _pageMotion.isSettling ||
+      _deferredDy != 0 ||
+      _drag != null;
 
   ScrollPosition? _currentInnerPosition() {
     if (!mounted ||
@@ -171,7 +235,9 @@ class _NestedPageScrollViewState extends State<NestedPageScrollView>
     widget.controller.outerScrollStart(page);
     for (var i = 0; i < scrollControllers.length; i++) {
       final controller = scrollControllers[i];
-      if (i != page && controller.hasClients) controller.jumpTo(0);
+      if (i != page && controller.hasClients && controller.offset != 0) {
+        controller.jumpTo(0);
+      }
     }
   }
 
@@ -179,17 +245,13 @@ class _NestedPageScrollViewState extends State<NestedPageScrollView>
   // 부모 ScrollPosition의 실제 활동 상태를 확인해 요일 확정 전 세로 이동을 막는다.
   bool get _horizontalScrolling =>
       (widget.isHorizontalInputActive?.call() ?? false) ||
-      (Scrollable.maybeOf(
-            context,
-            axis: Axis.horizontal,
-          )?.position.isScrollingNotifier.value ??
-          false);
+      (_horizontalPosition?.isScrollingNotifier.value ?? false);
 
   void _start(DragStartDetails details) {
     _pointerSession.reset();
     _finish(cancel: true);
     if (!widget.controller.hasClients || _horizontalScrolling) return;
-    PointerScrollSession.clearWeekPull(Navigator.maybeOf(context));
+    PointerScrollSession.clearWeekPull(_currentNavigator);
     _touchScrolling = true;
     // 시맨틱 스크롤 액션은 포인터 종류 없이 한 번에 큰 delta를 전달한다.
     _semanticScrolling = details.kind == null;
@@ -420,7 +482,7 @@ class _NestedPageScrollViewState extends State<NestedPageScrollView>
 
   void _onPointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollInertiaCancelEvent) {
-      _pointerSession.reset(clearWeekPullIn: Navigator.maybeOf(context));
+      _pointerSession.reset(clearWeekPullIn: _currentNavigator);
       return;
     }
     if (event is! PointerScrollEvent ||
@@ -430,10 +492,7 @@ class _NestedPageScrollViewState extends State<NestedPageScrollView>
       return;
     }
     final shifted = HardwareKeyboard.instance.isShiftPressed;
-    final horizontal = Scrollable.maybeOf(
-      context,
-      axis: Axis.horizontal,
-    )?.position;
+    final horizontal = _horizontalPosition;
     final route = widget.wheelTargetFor;
     final controller = widget.controller;
     final session = _pointerSession;
@@ -459,7 +518,7 @@ class _NestedPageScrollViewState extends State<NestedPageScrollView>
         event,
         shifted: shifted,
         targetFor: targetFor,
-        navigator: Navigator.maybeOf(context),
+        navigator: _currentNavigator,
       );
     });
   }
@@ -528,7 +587,10 @@ class _NestedPageScrollViewState extends State<NestedPageScrollView>
         ),
       ),
     );
-    if (!kIsWeb) return view;
+    if (!kIsWeb ||
+        MediaQuery.maybeGestureSettingsOf(context)?.touchSlop == 12) {
+      return view;
+    }
     // 웹에서 천천히 밀 때 식단이 손가락을 조금 더 일찍 따라오도록 한다.
     return MediaQuery(
       data: MediaQuery.of(
@@ -551,6 +613,7 @@ class _NestedPageScrollViewState extends State<NestedPageScrollView>
       widget.controller.wheelTarget = _wheelTarget;
       widget.controller._cancelWheel = _pointerSession.reset;
       widget.controller._activeInnerPosition = _currentInnerPosition;
+      widget.controller._hasActiveInput = _hasActiveInput;
     }
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_onControllerChanged);
@@ -565,6 +628,7 @@ class _NestedPageScrollViewState extends State<NestedPageScrollView>
     controller.wheelTarget = null;
     controller._cancelWheel = null;
     controller._activeInnerPosition = null;
+    controller._hasActiveInput = null;
   }
 
   @override
@@ -615,17 +679,29 @@ class _KeptAliveItemState extends State<_KeptAliveItem>
   bool get wantKeepAlive => true;
 
   late bool _reverse;
+  late Widget _cachedChild;
 
   @override
   void initState() {
     super.initState();
     _reverse = widget.pageController.pageReversed(widget.pageIndex);
+    _cachedChild = _PageContent(
+      builder: widget.builder,
+      pageIndex: widget.pageIndex,
+    );
     widget.pageController.addListener(_onControllerChanged);
   }
 
   @override
   void didUpdateWidget(_KeptAliveItem oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.builder != widget.builder ||
+        oldWidget.pageIndex != widget.pageIndex) {
+      _cachedChild = _PageContent(
+        builder: widget.builder,
+        pageIndex: widget.pageIndex,
+      );
+    }
     if (oldWidget.pageController != widget.pageController) {
       oldWidget.pageController.removeListener(_onControllerChanged);
       widget.pageController.addListener(_onControllerChanged);
@@ -649,6 +725,9 @@ class _KeptAliveItemState extends State<_KeptAliveItem>
   @override
   Widget build(BuildContext context) {
     super.build(context); // AutomaticKeepAliveClientMixin 필수
+    // reverse만 바뀔 때는 동일한 자식 인스턴스를 재사용해 식단 그리드와 카드
+    // 트리가 불필요하게 다시 빌드되지 않도록 한다.
+    final child = _cachedChild;
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         scrollDirection: Axis.vertical,
@@ -657,11 +736,21 @@ class _KeptAliveItemState extends State<_KeptAliveItem>
         physics: const _ImplicitOnlyScrollPhysics(),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: constraints.maxHeight),
-          child: widget.builder(context, widget.pageIndex),
+          child: child,
         ),
       ),
     );
   }
+}
+
+class _PageContent extends StatelessWidget {
+  const _PageContent({required this.builder, required this.pageIndex});
+
+  final Widget Function(BuildContext, int) builder;
+  final int pageIndex;
+
+  @override
+  Widget build(BuildContext context) => builder(context, pageIndex);
 }
 
 /// 포인터 드래그·휠은 상위 [NestedPageScrollView]에 맡기되,
@@ -679,12 +768,21 @@ class _ImplicitOnlyScrollPhysics extends NeverScrollableScrollPhysics {
 }
 
 class NestedPageScrollControllerGroup {
+  static const _pageTolerance = 0.001;
+
   late final List<NestedPageScrollController> _controllers;
+  late final List<bool> _dirtySiblings;
+  late final List<bool> _pendingButtonReset;
   int _page;
   int _activeIndex;
   // 그룹 주도 jumpToPage/animateToPage 실행 중 리스너 브로드캐스트를 억제한다.
   // 억제하지 않으면 비활성 탭의 jumpToPage가 활성 탭의 애니메이션을 취소한다.
   bool _isSyncing = false;
+  ScrollPosition? _watchedActivePosition;
+  bool _syncScheduled = false;
+  int _syncGeneration = 0;
+  int _animateGeneration = 0;
+  bool _disposed = false;
 
   NestedPageScrollControllerGroup({
     required int count,
@@ -693,11 +791,24 @@ class NestedPageScrollControllerGroup {
     int? activeIndex,
   }) : _page = initialPage,
        _activeIndex = activeIndex ?? -1 {
+    _dirtySiblings = List<bool>.filled(count, false);
+    _pendingButtonReset = List<bool>.filled(count, false);
     _controllers = List.generate(count, (index) {
       final controller = NestedPageScrollController(
         initialPage: initialPage,
         onAttach: (position) {
-          _controllers[index].jumpToPage(_page);
+          final needsButtonReset = _pendingButtonReset[index];
+          _dirtySiblings[index] = false;
+          _pendingButtonReset[index] = false;
+          if (needsButtonReset) {
+            _controllers[index]._resetReverseForButton(cancelInput: false);
+          }
+          if (_page != initialPage ||
+              (position.hasPixels &&
+                  position.hasViewportDimension &&
+                  (_controllers[index].page! - _page).abs() > _pageTolerance)) {
+            _controllers[index].jumpToPage(_page);
+          }
         },
         pageCount: pageCount,
       );
@@ -713,17 +824,14 @@ class NestedPageScrollControllerGroup {
         final rounded = controller.page!.round();
         if (_page != rounded) {
           _page = rounded;
-          // keep-alive로 살아있는 다른 탭의 컨트롤러도 즉시 동기화.
-          // _isSyncing으로 jumpToPage가 유발하는 리스너 재진입을 차단한다.
-          _isSyncing = true;
-          for (final c in _controllers) {
-            if (c == controller || !c.hasClients) continue;
-            final siblingPage = c.page;
-            if (siblingPage == null || siblingPage.round() != _page) {
-              c.jumpToPage(_page);
-            }
+          _markSiblingsDirty(except: index, buttonReset: false);
+          if (controller.position.isScrollingNotifier.value) {
+            // 세로 전환 애니메이션 도중 오프스크린 탭을 한꺼번에 빌드하면
+            // 중간 프레임이 크게 끊기므로, 전환이 끝난 뒤 순차 동기화한다.
+            _watchActiveScroll(controller.position);
+          } else {
+            _syncAllAttachedSiblings(except: index);
           }
-          _isSyncing = false;
         }
       });
 
@@ -731,24 +839,169 @@ class NestedPageScrollControllerGroup {
     }, growable: false);
   }
 
-  // 요일 변경 뒤 이전 화면의 입력/관성이 새 끼니 상태를 덮어쓰지 않게 한다.
-  void setActiveIndex(int index) {
-    _activeIndex = index;
+  void _markSiblingsDirty({required int? except, required bool buttonReset}) {
+    for (var i = 0; i < _controllers.length; i++) {
+      if (i == except) continue;
+      _dirtySiblings[i] = true;
+      _pendingButtonReset[i] = buttonReset;
+    }
+  }
+
+  bool _hasDirtyAttachedSiblings() {
+    for (var i = 0; i < _controllers.length; i++) {
+      if (_dirtySiblings[i] && _controllers[i].hasClients) return true;
+    }
+    return false;
+  }
+
+  void _syncControllerAt(int index) {
+    final controller = _controllers[index];
+    if (!controller.hasClients) return;
+    final needsButtonReset = _pendingButtonReset[index];
+    _dirtySiblings[index] = false;
+    _pendingButtonReset[index] = false;
+    if (needsButtonReset) {
+      controller._resetReverseForButton(cancelInput: controller.hasActiveInput);
+    }
+    final current = controller.page;
+    if (current == null || (current - _page).abs() > _pageTolerance) {
+      controller.jumpToPage(_page);
+    }
+  }
+
+  void _syncAllAttachedSiblings({int? except}) {
     _isSyncing = true;
     try {
-      for (final controller in _controllers) {
-        // 자동으로 도착한 요일에서 공유 휠 대기열을 이어 받는다.
-        controller.cancelUserInput(keepWeekWheel: true);
-        if (controller.hasClients) controller.jumpToPage(_page);
+      for (var i = 0; i < _controllers.length; i++) {
+        if (i == except || !_dirtySiblings[i]) continue;
+        _syncControllerAt(i);
       }
     } finally {
       _isSyncing = false;
     }
   }
 
+  void _watchActiveScroll(ScrollPosition position) {
+    if (_watchedActivePosition == position) return;
+    _unwatchActiveScroll();
+    _watchedActivePosition = position;
+    position.isScrollingNotifier.addListener(_onWatchedScrollChanged);
+  }
+
+  void _unwatchActiveScroll() {
+    _watchedActivePosition?.isScrollingNotifier.removeListener(
+      _onWatchedScrollChanged,
+    );
+    _watchedActivePosition = null;
+  }
+
+  void _onWatchedScrollChanged() {
+    final position = _watchedActivePosition;
+    if (position == null || position.isScrollingNotifier.value) return;
+    _unwatchActiveScroll();
+    _scheduleNextSiblingSync();
+  }
+
+  // 비활성 탭을 프레임당 하나씩(인접 요일 우선) 동기화해 단일 프레임 스파이크를 막는다.
+  int? _nextDirtyAttachedIndex() {
+    final active = _activeIndex;
+    if (active >= 0) {
+      for (var delta = 1; delta < _controllers.length; delta++) {
+        for (final candidate in [active - delta, active + delta]) {
+          if (candidate >= 0 &&
+              candidate < _controllers.length &&
+              _dirtySiblings[candidate] &&
+              _controllers[candidate].hasClients) {
+            return candidate;
+          }
+        }
+      }
+    }
+    for (var i = 0; i < _controllers.length; i++) {
+      if (_dirtySiblings[i] && _controllers[i].hasClients) return i;
+    }
+    return null;
+  }
+
+  void _scheduleNextSiblingSync() {
+    if (_disposed || _syncScheduled || !_hasDirtyAttachedSiblings()) return;
+    _syncScheduled = true;
+    final generation = _syncGeneration;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_disposed || generation != _syncGeneration) return;
+      _syncScheduled = false;
+      final active = _activeIndex;
+      if (active >= 0 &&
+          _controllers[active].hasClients &&
+          _controllers[active].position.isScrollingNotifier.value) {
+        _watchActiveScroll(_controllers[active].position);
+        return;
+      }
+      final next = _nextDirtyAttachedIndex();
+      if (next == null) return;
+      _isSyncing = true;
+      try {
+        _syncControllerAt(next);
+      } finally {
+        _isSyncing = false;
+      }
+      if (_hasDirtyAttachedSiblings()) {
+        _scheduleNextSiblingSync();
+      }
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// 가로 스크롤 시작 직전에 인접 요일만 즉시 맞춰 화면에 비치는 첫 프레임부터
+  /// 같은 끼니를 표시하도록 한다.
+  void syncSiblingsAround(int index) {
+    _isSyncing = true;
+    try {
+      for (final neighbor in [index - 1, index + 1]) {
+        if (neighbor >= 0 &&
+            neighbor < _controllers.length &&
+            _dirtySiblings[neighbor]) {
+          _syncControllerAt(neighbor);
+        }
+      }
+    } finally {
+      _isSyncing = false;
+    }
+  }
+
+  // 요일 변경 뒤 이전 화면의 입력/관성이 새 끼니 상태를 덮어쓰지 않게 한다.
+  void setActiveIndex(int index) {
+    final previousIndex = _activeIndex;
+    _activeIndex = index;
+    _unwatchActiveScroll();
+    _isSyncing = true;
+    try {
+      for (var i = 0; i < _controllers.length; i++) {
+        final controller = _controllers[i];
+        if (i == previousIndex || controller.hasActiveInput) {
+          // 자동으로 도착한 요일에서 공유 휠 대기열을 이어 받는다.
+          controller.cancelUserInput(keepWeekWheel: true);
+        }
+      }
+      _syncControllerAt(index);
+      if (previousIndex >= 0 && previousIndex != index) {
+        _syncControllerAt(previousIndex);
+      }
+    } finally {
+      _isSyncing = false;
+    }
+    if (_hasDirtyAttachedSiblings()) {
+      _scheduleNextSiblingSync();
+    }
+  }
+
   NestedPageScrollController getController(int index) => _controllers[index];
 
   void dispose() {
+    _disposed = true;
+    _syncGeneration++;
+    _animateGeneration++;
+    _unwatchActiveScroll();
     for (final controller in _controllers) {
       controller.dispose();
     }
@@ -760,42 +1013,61 @@ class NestedPageScrollControllerGroup {
     required Curve curve,
     // 현재 화면에 보이는 탭의 인덱스.
     // 이 탭의 컨트롤러만 애니메이션으로 이동하고,
-    // 나머지 비활성 탭은 jumpToPage로 즉시 동기화하여
-    // 불필요한 애니메이션 ticker 생성을 방지한다.
+    // 나머지 비활성 탭은 전환이 끝난 뒤 순차 동기화하여
+    // 버튼 전환 첫 프레임의 빌드 스파이크와 불필요한 ticker 생성을 방지한다.
     int? activeIndex,
   }) async {
     // 로딩 중 아직 연결된 뷰가 없어도 이후 onAttach가 마지막 선택을 복원한다.
     _page = page;
+    final generation = ++_animateGeneration;
+    _unwatchActiveScroll();
     final futures = <Future<void>>[];
 
-    // 비활성 탭의 jumpToPage가 리스너를 통해 활성 탭의 애니메이션을
-    // 취소하지 않도록 for 루프 동안 브로드캐스트를 억제한다.
+    // 비활성 탭 동기화가 리스너를 통해 활성 탭의 애니메이션을
+    // 취소하지 않도록 브로드캐스트를 억제한다.
     _isSyncing = true;
     try {
-      for (int i = 0; i < _controllers.length; i++) {
-        final controller = _controllers[i];
-        if (!controller.hasClients) continue;
-
-        if (activeIndex == null || i == activeIndex) {
-          // 현재 보이는 탭의 애니메이션 완료 시점을 기다린다.
+      if (activeIndex != null) {
+        _markSiblingsDirty(except: activeIndex, buttonReset: true);
+        _dirtySiblings[activeIndex] = false;
+        _pendingButtonReset[activeIndex] = false;
+        final activeController = _controllers[activeIndex];
+        if (activeController.hasClients) {
+          futures.add(
+            activeController.animateToPage(
+              page,
+              duration: duration,
+              curve: curve,
+            ),
+          );
+        }
+      } else {
+        for (var i = 0; i < _controllers.length; i++) {
+          _dirtySiblings[i] = false;
+          _pendingButtonReset[i] = false;
+          final controller = _controllers[i];
+          if (!controller.hasClients) continue;
           futures.add(
             controller.animateToPage(page, duration: duration, curve: curve),
           );
-        } else {
-          // 비활성 탭: 화면에 보이지 않으므로 즉시 이동 (ticker 낭비 없음)
-          controller._prepareButtonMove();
-          controller.jumpToPage(page);
         }
       }
-      // jumpToPage 완료 후 억제 해제. 이후 활성 탭 애니메이션 리스너는 정상 동작.
     } finally {
       _isSyncing = false;
     }
 
     if (futures.isEmpty) {
+      if (!_disposed && _hasDirtyAttachedSiblings()) {
+        _scheduleNextSiblingSync();
+      }
       return;
     }
 
     await Future.wait(futures);
+    if (!_disposed &&
+        generation == _animateGeneration &&
+        _hasDirtyAttachedSiblings()) {
+      _scheduleNextSiblingSync();
+    }
   }
 }
