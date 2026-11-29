@@ -1,0 +1,34 @@
+platform :ios do
+  desc "서명된 IPA를 App Store Connect에 업로드한다"
+  lane :upload_build do
+    api_key = app_store_connect_api_key(
+      key_id: ENV.fetch("APP_STORE_CONNECT_KEY_ID"),
+      issuer_id: ENV.fetch("APP_STORE_CONNECT_ISSUER_ID"),
+      key_content: ENV.fetch("APP_STORE_CONNECT_PRIVATE_KEY")
+    )
+
+    upload_to_testflight(
+      api_key: api_key,
+      ipa: ENV.fetch("RELEASE_IPA"),
+      skip_submission: true,
+      skip_waiting_for_build_processing: true
+    )
+  end
+end
+
+platform :android do
+  desc "서명된 AAB를 Google Play 내부 테스트 트랙에 업로드한다"
+  lane :upload_build do
+    upload_to_play_store(
+      package_name: "com.wjddnwls7879.unistbab",
+      json_key_data: ENV.fetch("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"),
+      aab: ENV.fetch("RELEASE_AAB"),
+      track: "internal",
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_changelogs: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+end

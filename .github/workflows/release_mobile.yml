@@ -1,0 +1,23 @@
+name: Release mobile builds
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    uses: ./.github/workflows/build_release_ios.yml
+    with:
+      ci: false
+      upload_to_store: true
+    secrets: inherit
+
+  android:
+    uses: ./.github/workflows/build_android.yml
+    with:
+      ci: false
+      format: aab
+      upload_to_store: true
+    secrets: inherit

@@ -78,6 +78,15 @@ xcrun simctl list devices available
 xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -destination 'platform=iOS Simulator,id=SIMULATOR_UDID'
 ```
 
+### 모바일 릴리스
+
+GitHub Actions의 **Release mobile builds**를 수동 실행하면 선택한 브랜치에서 iOS 빌드를 App Store Connect로, Android 빌드를 Google Play 내부 테스트 트랙으로 올립니다. 개별 빌드 워크플로에서 `upload_to_store`를 켜면 한 플랫폼만 올릴 수 있습니다. Android 업로드에는 `aab` 또는 `both`를 선택하세요. 정식 공개는 각 스토어 콘솔에서 진행합니다.
+
+기존 서명 설정에 더해 GitHub Actions 시크릿을 등록하세요.
+
+- iOS는 App Store Connect 팀 API 키의 `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_PRIVATE_KEY`(다운로드한 `.p8` 파일 내용)가 필요합니다.
+- Android는 Google Play Developer API를 활성화하고, 해당 앱의 내부 테스트 배포 권한을 부여한 서비스 계정 키 파일 내용을 `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`에 등록하세요.
+
 ## Architecture
 
 - Android와 iOS에서는 화면에서 데이터를 갱신할 때와 백그라운드 작업에서 데이터를 갱신할 때 같은 로직을 사용합니다. 백그라운드 작업은 화면이 메모리에 보관하는 상태 대신 저장된 설정과 캐시를 읽어 로컬 알림을 예약합니다.

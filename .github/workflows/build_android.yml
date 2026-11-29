@@ -6,6 +6,12 @@ on:
       ci:
         type: boolean
         default: true
+      format:
+        type: string
+        default: both
+      upload_to_store:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       format:
@@ -17,12 +23,22 @@ on:
           - apk
           - aab
           - both
+      upload_to_store:
+        description: Upload the app bundle to Google Play internal testing
+        type: boolean
+        default: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - name: Require an app bundle for Google Play
+        if: ${{ !inputs.ci && inputs.upload_to_store && github.event_name == 'workflow_dispatch' && inputs.format != 'aab' && inputs.format != 'both' }}
+        run: |
+          echo "::error::Select aab or both to upload to Google Play."
+          exit 1
+
       - name: Clone repository (${{ github.ref_name }} branch)
         uses: actions/checkout@v7
 
@@ -148,7 +164,7 @@ jobs:
               f.write(content)
 
       - name: Build APK
-        if: ${{ inputs.format == 'apk' || inputs.format == 'both' }}
+        if: ${{ !inputs.ci && (inputs.format == 'apk' || inputs.format == 'both') }}
         env:
           APP_VERSION: ${{ steps.version.outputs.value }}
         run: |
@@ -158,7 +174,7 @@ jobs:
         working-directory: .
 
       - name: Upload APK
-        if: ${{ inputs.format == 'apk' || inputs.format == 'both' }}
+        if: ${{ !inputs.ci && (inputs.format == 'apk' || inputs.format == 'both') }}
         uses: actions/upload-artifact@v7
         with:
           archive: false
@@ -166,7 +182,7 @@ jobs:
           if-no-files-found: error
 
       - name: Build App Bundle
-        if: ${{ inputs.format == 'aab' || inputs.format == 'both' }}
+        if: ${{ !inputs.ci && (inputs.format == 'aab' || inputs.format == 'both') }}
         env:
           APP_VERSION: ${{ steps.version.outputs.value }}
         run: |
@@ -176,9 +192,23 @@ jobs:
         working-directory: .
 
       - name: Upload App Bundle
-        if: ${{ inputs.format == 'aab' || inputs.format == 'both' }}
+        if: ${{ !inputs.ci && (inputs.format == 'aab' || inputs.format == 'both') }}
         uses: actions/upload-artifact@v7
         with:
           archive: false
           path: ./build/app/outputs/bundle/release/app-release-${{ steps.version.outputs.value }}.aab
           if-no-files-found: error
+
+      - name: Set up fastlane
+        if: ${{ !inputs.ci && inputs.upload_to_store && github.event_name == 'workflow_dispatch' }}
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+
+      - name: Upload to Google Play internal testing
+        if: ${{ !inputs.ci && inputs.upload_to_store && github.event_name == 'workflow_dispatch' }}
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          RELEASE_AAB: ${{ github.workspace }}/build/app/outputs/bundle/release/app-release-${{ steps.version.outputs.value }}.aab
+        run: bundle exec fastlane android upload_build

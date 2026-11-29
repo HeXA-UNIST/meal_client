@@ -6,7 +6,15 @@ on:
       ci:
         type: boolean
         default: true
+      upload_to_store:
+        type: boolean
+        default: false
   workflow_dispatch:
+    inputs:
+      upload_to_store:
+        description: Upload to App Store Connect
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -173,3 +181,21 @@ jobs:
           archive: false
           path: ./build/ios/ipa/meal_client-${{ steps.version.outputs.value }}.ipa
           if-no-files-found: error
+
+      - name: Set up fastlane
+        if: ${{ !inputs.ci && inputs.upload_to_store && github.event_name == 'workflow_dispatch' }}
+        # xcode-27 러너에 설치된 Ruby와 Bundler를 사용한다.
+        env:
+          BUNDLE_FROZEN: 'true'
+          BUNDLE_PATH: ${{ runner.temp }}/fastlane-bundle
+        run: bundle install
+
+      - name: Upload to App Store Connect
+        if: ${{ !inputs.ci && inputs.upload_to_store && github.event_name == 'workflow_dispatch' }}
+        env:
+          BUNDLE_PATH: ${{ runner.temp }}/fastlane-bundle
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          RELEASE_IPA: ${{ github.workspace }}/build/ios/ipa/meal_client-${{ steps.version.outputs.value }}.ipa
+        run: bundle exec fastlane ios upload_build
