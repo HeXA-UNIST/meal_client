@@ -254,7 +254,82 @@ void main() {
     expect(english.first.title, 'Dormitory (Korean) Lunch Menu');
     expect(english.first.body, 'Kimchi Stew / 공기밥');
   });
+
+  group('휴무(isClosed) 끼니', () {
+    List<int> contentIds(
+      WeekMeal weekMeal, {
+      List<String> keywords = const [],
+    }) => buildMealNotificationContents(
+      weekMeal: weekMeal,
+      targetDate: DateTime.utc(2026, 7, 20),
+      period: MealNotificationPeriod.lunch,
+      settings: NotificationDeliverySettings(
+        cafeterias: Cafeteria.values.toSet(),
+        dormMenuTypes: DormMenuType.values.toSet(),
+        keywords: keywords,
+      ),
+      l10n: AppLocalizationsKo(),
+    ).map((content) => content.id).toList();
+
+    test('휴무인 식당만 알림 내용에서 제외한다', () {
+      final weekMeal = _notificationWeekMeal();
+      weekMeal[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.student]
+        ..clear()
+        ..add(_closedMealWithMenu('개천절'));
+
+      expect(contentIds(weekMeal), [1, 2, 4]);
+    });
+
+    test('기숙사가 휴무이면 한식·할랄 알림을 모두 보내지 않는다', () {
+      final weekMeal = _notificationWeekMeal();
+      weekMeal[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.dormitory]
+        ..clear()
+        ..addAll([
+          const KoreanMeal(
+            sections: [
+              MealSection(
+                type: MealSectionType.regular,
+                menu: [MealMenuItem(ko: '개천절')],
+              ),
+            ],
+            isClosed: true,
+          ),
+          const HalalMeal(
+            sections: [
+              MealSection(
+                type: MealSectionType.regular,
+                menu: [MealMenuItem(ko: '개천절')],
+              ),
+            ],
+            isClosed: true,
+          ),
+        ]);
+
+      expect(contentIds(weekMeal), [3, 4]);
+    });
+
+    test('휴무 문구는 키워드 알림에도 일치시키지 않는다', () {
+      final weekMeal = _notificationWeekMeal();
+      expect(contentIds(weekMeal, keywords: ['학생']), [9]);
+
+      weekMeal[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.student]
+        ..clear()
+        ..add(_closedMealWithMenu('학생 휴무'));
+
+      expect(contentIds(weekMeal, keywords: ['학생']), isEmpty);
+    });
+  });
 }
+
+Meal _closedMealWithMenu(String menu) => Meal(
+  sections: [
+    MealSection(
+      type: MealSectionType.regular,
+      menu: [MealMenuItem(ko: menu)],
+    ),
+  ],
+  isClosed: true,
+);
 
 Meal _mealWithMenu(String menu) => Meal(
   sections: [

@@ -28,6 +28,9 @@ List<MealNotificationContent> buildMealNotificationContents({
       cafeteria: cafeteria,
     );
     for (final meal in meals) {
+      // 휴무로 판정된 끼니의 메뉴는 휴무 문구라 알림을 보내지 않는다. 키워드
+      // 매칭에도 쓰지 않으며, 이미 예약된 알림은 배치에서 빠져 재조정 때 취소된다.
+      if (meal.isClosed) continue;
       final String label;
       final int notificationId;
       if (cafeteria == Cafeteria.dormitory) {

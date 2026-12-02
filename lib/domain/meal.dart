@@ -20,6 +20,11 @@ WeekMeal parseRawMeal(String jsonStr) {
       final mealOfDay = MealOfDay.fromApiKey(
         _requiredString(mealJson['timeType'], 'data[].meals[].timeType'),
       );
+      // 필드가 생략된 이전 데이터는 false다. 값이 있으면 null·문자열·숫자를
+      // 참/거짓으로 변환하지 않고 bool만 허용한다.
+      final isClosed = mealJson.containsKey('isClosed')
+          ? _requiredBool(mealJson['isClosed'], 'data[].meals[].isClosed')
+          : false;
       final cafeteriaMeals = weekMeal[dayOfWeek][mealOfDay][cafeteria];
       final menuGroups = _requiredList(
         mealJson['menusByType'],
@@ -53,6 +58,12 @@ WeekMeal parseRawMeal(String jsonStr) {
             ),
           );
           if (sectionType == null || sectionType == MealSectionType.salad) {
+            continue;
+          }
+          // 휴무 끼니에는 휴무 문구(REGULAR)만 보여 주고 편의점·특식 코너는 숨긴다.
+          if (isClosed &&
+              (sectionType == MealSectionType.convenience ||
+                  sectionType == MealSectionType.special)) {
             continue;
           }
 
@@ -100,11 +111,17 @@ WeekMeal parseRawMeal(String jsonStr) {
 
         switch (menuType) {
           case "KOREAN":
-            cafeteriaMeals.add(KoreanMeal(sections: mealSections));
+            cafeteriaMeals.add(
+              KoreanMeal(sections: mealSections, isClosed: isClosed),
+            );
           case "HALAL":
-            cafeteriaMeals.add(HalalMeal(sections: mealSections));
+            cafeteriaMeals.add(
+              HalalMeal(sections: mealSections, isClosed: isClosed),
+            );
           default:
-            cafeteriaMeals.add(Meal(sections: mealSections));
+            cafeteriaMeals.add(
+              Meal(sections: mealSections, isClosed: isClosed),
+            );
         }
       }
     }
@@ -290,7 +307,11 @@ class MealSection {
 class Meal {
   final List<MealSection> sections;
 
-  const Meal({required this.sections});
+  /// 서버가 해당 식당·날짜·끼니를 휴무로 판정했는지 여부. 이때 메뉴에는
+  /// 휴무 문구가 들어 있으므로 운영시간 등 정상 운영 정보를 표시하지 않는다.
+  final bool isClosed;
+
+  const Meal({required this.sections, this.isClosed = false});
 
   factory Meal.regular({
     required List<MealMenuItem> menu,
@@ -325,11 +346,11 @@ class Meal {
 }
 
 class KoreanMeal extends Meal {
-  const KoreanMeal({required super.sections});
+  const KoreanMeal({required super.sections, super.isClosed});
 }
 
 class HalalMeal extends Meal {
-  const HalalMeal({required super.sections});
+  const HalalMeal({required super.sections, super.isClosed});
 }
 
 enum Cafeteria {

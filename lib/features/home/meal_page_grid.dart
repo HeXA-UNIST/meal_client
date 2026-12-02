@@ -225,10 +225,10 @@ class _MealGridTable extends StatelessWidget {
               }
             }
 
-            final operatingTime = operatingHoursForDate?.timeFor(
-              cafeteria,
-              mealOfDay,
-            );
+            // 휴무로 판정된 끼니에는 운영시간을 표시하지 않는다.
+            final operatingTime = meal.isClosed
+                ? null
+                : operatingHoursForDate?.timeFor(cafeteria, mealOfDay);
             final isOperating =
                 operatingTime != null && isToday && operatingTime.contains(now);
 

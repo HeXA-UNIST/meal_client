@@ -10,6 +10,8 @@ data class WidgetMealData(
     val studentMenu: List<String> = emptyList(),
     val facultyMenu: List<String> = emptyList(),
     val operatingResults: Map<Int, OperatingResult> = emptyMap(),
+    /** 서버가 현재 끼니를 휴무(isClosed)로 판정한 식당의 위젯 식당 값([WidgetCafeteria.prefValue]). */
+    val closedCafeterias: Set<Int> = emptySet(),
     val errorMessageResId: Int? = null,
     val languageCode: String? = null,
 ) {
@@ -68,6 +70,8 @@ fun WidgetMealData.menuItems(context: Context, cafeteria: Int): List<String> =
  */
 fun WidgetMealData.operatingStatus(context: Context, cafeteria: Int): Pair<Int, String> =
     if (isError) Pair(context.getColor(R.color.widget_status_closed), context.getString(R.string.widget_no_menu))
+    // 휴무로 판정된 끼니는 운영시간 기반 상태(운영 중·시작 전 등)보다 우선해 운영 종료로 표시한다.
+    else if (cafeteria in closedCafeterias) operatingStatusDisplay(context, OperatingResult(OperatingStatus.CLOSED))
     else operatingStatusDisplay(context, operatingResults[cafeteria])
 
 fun menuFromData(data: WidgetMealData, cafeteria: Int): List<String> = when (WidgetCafeteria.fromPrefValue(cafeteria)) {

@@ -16,6 +16,7 @@ object BapUWidgetMealParser {
         var dormHalalMenu: List<String>? = null
         var studentMenu: List<String>? = null
         var facultyMenu: List<String>? = null
+        val closedCafeterias = mutableSetOf<Int>()
 
         for (i in 0 until cafeterias.length()) {
             val cafeteriaJson = cafeterias.getJSONObject(i)
@@ -26,6 +27,22 @@ object BapUWidgetMealParser {
                 val mealJson = meals.getJSONObject(j)
                 if (mealJson.optString("dayOfWeek") != dayType) continue
                 if (mealJson.optString("timeType") != mealType) continue
+
+                // 생략된 이전 데이터는 휴무가 아니다. optBoolean은 "true" 같은 문자열도
+                // 참으로 바꾸므로 실제 boolean 값만 인정한다.
+                if (mealJson.opt("isClosed") == true) {
+                    when (cafeteria) {
+                        // 한 식사 항목이 한식·할랄 그룹을 모두 가지므로 둘 다 휴무다.
+                        BapUWidgetContract.Api.CAFETERIA_DORMITORY -> {
+                            closedCafeterias.add(WidgetCafeteria.DORM_KOREAN.prefValue)
+                            closedCafeterias.add(WidgetCafeteria.DORM_HALAL.prefValue)
+                        }
+                        BapUWidgetContract.Api.CAFETERIA_STUDENT ->
+                            closedCafeterias.add(WidgetCafeteria.STUDENT.prefValue)
+                        BapUWidgetContract.Api.CAFETERIA_FACULTY ->
+                            closedCafeterias.add(WidgetCafeteria.FACULTY.prefValue)
+                    }
+                }
 
                 val menuGroups = mealJson.getJSONArray("menusByType")
                 for (k in 0 until menuGroups.length()) {
@@ -60,6 +77,7 @@ object BapUWidgetMealParser {
             dormHalalMenu = dormHalalMenu ?: emptyList(),
             studentMenu = studentMenu ?: emptyList(),
             facultyMenu = facultyMenu ?: emptyList(),
+            closedCafeterias = closedCafeterias,
         )
     }
 

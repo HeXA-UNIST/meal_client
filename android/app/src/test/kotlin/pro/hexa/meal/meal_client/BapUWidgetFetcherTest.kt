@@ -259,4 +259,111 @@ class BapUWidgetFetcherTest {
         assertEquals(emptyList<String>(), data.studentMenu)
         assertEquals(emptyList<String>(), data.facultyMenu)
     }
+
+    private fun closedMealJson(dormClosedField: String, studentClosedField: String = ""): String = """
+        {
+          "week": { "startDate": "2026-06-15", "isCurrentWeek": true, "nextWeekStart": null },
+          "lastUpdated": "2026-06-15T09:00:00+09:00",
+          "data": [
+            {
+              "cafeteria": "DORMITORY",
+              "meals": [{
+                "date": "2026-06-15", "dayOfWeek": "MON", "timeType": "LUNCH",
+                $dormClosedField
+                "menusByType": [{
+                  "menuType": "KOREAN",
+                  "sections": [{
+                    "sectionType": "REGULAR", "sectionTitle": null, "calorie": null,
+                    "sectionAllergens": null,
+                    "menus": [{ "ko": "한글날", "en": "Hangul Day", "allergens": [] }]
+                  }]
+                }, {
+                  "menuType": "HALAL",
+                  "sections": [{
+                    "sectionType": "REGULAR", "sectionTitle": null, "calorie": null,
+                    "sectionAllergens": null,
+                    "menus": [{ "ko": "한글날", "en": "Hangul Day", "allergens": [] }]
+                  }]
+                }]
+              }]
+            },
+            {
+              "cafeteria": "STUDENT",
+              "meals": [{
+                "date": "2026-06-15", "dayOfWeek": "MON", "timeType": "LUNCH",
+                $studentClosedField
+                "menusByType": [{
+                  "menuType": "KOREAN",
+                  "sections": [{
+                    "sectionType": "REGULAR", "sectionTitle": null, "calorie": 700,
+                    "sectionAllergens": null,
+                    "menus": [{ "ko": "학생덮밥", "en": null, "allergens": [] }]
+                  }]
+                }]
+              }]
+            }
+          ]
+        }
+    """.trimIndent()
+
+    @Test
+    fun `isClosed가 true인 식당은 휴무로 파싱하고 기숙사는 한식과 할랄 모두 휴무다`() {
+        val data = BapUWidgetFetcher.parseWidgetMealData(
+            closedMealJson(dormClosedField = "\"isClosed\": true,"),
+            "MON", "LUNCH", 1,
+        )
+
+        assertEquals(
+            setOf(WidgetCafeteria.DORM_KOREAN.prefValue, WidgetCafeteria.DORM_HALAL.prefValue),
+            data.closedCafeterias,
+        )
+        // 휴무 문구는 일반 메뉴처럼 그대로 읽는다.
+        assertEquals(listOf("한글날"), data.dormKoreanMenu)
+    }
+
+    @Test
+    fun `isClosed가 false이거나 생략되면 휴무가 아니다`() {
+        val explicitFalse = BapUWidgetFetcher.parseWidgetMealData(
+            closedMealJson(dormClosedField = "\"isClosed\": false,"),
+            "MON", "LUNCH", 1,
+        )
+        val omitted = BapUWidgetFetcher.parseWidgetMealData(
+            closedMealJson(dormClosedField = ""),
+            "MON", "LUNCH", 1,
+        )
+
+        assertEquals(emptySet<Int>(), explicitFalse.closedCafeterias)
+        assertEquals(emptySet<Int>(), omitted.closedCafeterias)
+    }
+
+    @Test
+    fun `boolean이 아닌 isClosed 값은 휴무로 변환하지 않는다`() {
+        val data = BapUWidgetFetcher.parseWidgetMealData(
+            closedMealJson(
+                dormClosedField = "\"isClosed\": \"true\",",
+                studentClosedField = "\"isClosed\": 1,",
+            ),
+            "MON", "LUNCH", 1,
+        )
+
+        assertEquals(emptySet<Int>(), data.closedCafeterias)
+    }
+
+    @Test
+    fun `휴무 판정은 해당 식당과 끼니에만 적용한다`() {
+        val data = BapUWidgetFetcher.parseWidgetMealData(
+            closedMealJson(
+                dormClosedField = "\"isClosed\": true,",
+                studentClosedField = "\"isClosed\": false,",
+            ),
+            "MON", "LUNCH", 1,
+        )
+        val otherMeal = BapUWidgetFetcher.parseWidgetMealData(
+            closedMealJson(dormClosedField = "\"isClosed\": true,"),
+            "MON", "DINNER", 2,
+        )
+
+        assertEquals(false, WidgetCafeteria.STUDENT.prefValue in data.closedCafeterias)
+        assertEquals(emptySet<Int>(), otherMeal.closedCafeterias)
+    }
 }

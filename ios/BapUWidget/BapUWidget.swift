@@ -149,6 +149,8 @@ private struct CafeteriaResponse: Decodable {
 private struct MealResponseItem: Decodable {
   let dayOfWeek: String
   let timeType: String
+  // 생략된 이전 데이터는 휴무가 아니다. 값이 있으면 boolean만 디코딩된다.
+  let isClosed: Bool?
   let menusByType: [MenuGroup]
 }
 
@@ -385,13 +387,17 @@ struct WidgetCacheReader {
       )
     }
 
-    let menu = readMenu(at: date, meal: meal, selection: selection, input: input)
+    let mealItem = readMealItem(at: date, meal: meal, selection: selection, input: input)
+    let menu = readMenu(from: mealItem, selection: selection)
     let range = period.hours(for: selection)?.range(for: meal)
     return WidgetSnapshot(
       selection: selection,
       meal: meal,
       menu: menu,
-      status: operatingStatus(range: range, at: date)
+      // 휴무로 판정된 끼니는 운영시간 기반 상태보다 우선해 운영 종료로 표시한다.
+      status: mealItem?.isClosed == true
+        ? .closed
+        : operatingStatus(range: range, at: date)
     )
   }
 
@@ -459,22 +465,28 @@ struct WidgetCacheReader {
     }
   }
 
-  private func readMenu(
+  private func readMealItem(
     at date: Date,
     meal: WidgetMealOfDay,
     selection: WidgetMenuSelection,
     input: WidgetTimelineInput
-  ) -> [String] {
+  ) -> MealResponseItem? {
     guard let response = mealResponse(for: date, input: input) else {
-      return []
+      return nil
     }
 
     let weekday = dayOfWeek(at: date)
-    let groups = response.data
+    return response.data
       .first { $0.cafeteria == selection.apiCafeteria }?
       .meals
-      .first { $0.dayOfWeek == weekday && $0.timeType == meal.rawValue }?
-      .menusByType ?? []
+      .first { $0.dayOfWeek == weekday && $0.timeType == meal.rawValue }
+  }
+
+  private func readMenu(
+    from mealItem: MealResponseItem?,
+    selection: WidgetMenuSelection
+  ) -> [String] {
+    let groups = mealItem?.menusByType ?? []
 
     // Android와 같이 같은 menuType을 순서대로 보되, REGULAR 메뉴가 실제로
     // 존재하는 첫 그룹만 사용한다. 여러 그룹을 합쳐 중복 메뉴를 만들지 않는다.

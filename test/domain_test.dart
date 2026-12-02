@@ -573,6 +573,119 @@ void main() {
       expect(meals.single.kcal, 700);
     });
 
+    group('isClosed', () {
+      String rawMeal({
+        Map<String, Object?> mealExtra = const {},
+        List<String> extraSectionTypes = const [],
+      }) => jsonEncode({
+        'week': {
+          'startDate': '2026-06-15',
+          'isCurrentWeek': true,
+          'nextWeekStart': null,
+        },
+        'lastUpdated': '2026-06-15T09:00:00+09:00',
+        'data': [
+          {
+            'cafeteria': 'DORMITORY',
+            'meals': [
+              {
+                'date': '2026-06-15',
+                'dayOfWeek': 'MON',
+                'timeType': 'LUNCH',
+                ...mealExtra,
+                'menusByType': [
+                  for (final menuType in ['KOREAN', 'HALAL'])
+                    {
+                      'menuType': menuType,
+                      'sections': [
+                        {
+                          'sectionType': 'REGULAR',
+                          'sectionTitle': null,
+                          'calorie': null,
+                          'sectionAllergens': null,
+                          'menus': [
+                            {'ko': '한글날', 'en': 'Hangul Day', 'allergens': []},
+                          ],
+                        },
+                        for (final sectionType in extraSectionTypes)
+                          {
+                            'sectionType': sectionType,
+                            'sectionTitle': null,
+                            'calorie': null,
+                            'sectionAllergens': null,
+                            'menus': [
+                              {'ko': '$sectionType 메뉴', 'en': null},
+                            ],
+                          },
+                      ],
+                    },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+
+      List<Meal> parsedMeals(String raw) => parseRawMeal(
+        raw,
+      )[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.dormitory];
+
+      test('true이면 한식·할랄 그룹 모두 휴무로 읽는다', () {
+        final meals = parsedMeals(rawMeal(mealExtra: {'isClosed': true}));
+
+        expect(meals, hasLength(2));
+        expect(meals.map((meal) => meal.isClosed), everyElement(isTrue));
+        // 휴무 문구는 메뉴로 그대로 남는다.
+        expect(meals.first.localizedMenu('ko'), ['한글날']);
+      });
+
+      test('휴무이면 편의점·특식 코너를 숨기고 아니면 그대로 둔다', () {
+        const extras = ['CONVENIENCE', 'SPECIAL'];
+
+        final closed = parsedMeals(
+          rawMeal(mealExtra: {'isClosed': true}, extraSectionTypes: extras),
+        );
+        for (final meal in closed) {
+          expect(meal.sections.map((section) => section.type), [
+            MealSectionType.regular,
+          ]);
+        }
+
+        final open = parsedMeals(
+          rawMeal(mealExtra: {'isClosed': false}, extraSectionTypes: extras),
+        );
+        for (final meal in open) {
+          expect(meal.sections.map((section) => section.type), [
+            MealSectionType.regular,
+            MealSectionType.convenience,
+            MealSectionType.special,
+          ]);
+        }
+      });
+
+      test('false이거나 필드가 생략된 이전 데이터는 휴무가 아니다', () {
+        expect(
+          parsedMeals(rawMeal(mealExtra: {'isClosed': false}))
+              .map((meal) => meal.isClosed),
+          everyElement(isFalse),
+        );
+        expect(
+          parsedMeals(rawMeal()).map((meal) => meal.isClosed),
+          everyElement(isFalse),
+        );
+      });
+
+      test('boolean이 아닌 값은 휴무로 변환하지 않고 거부한다', () {
+        for (final invalid in [null, 0, 1, 'true', 'false']) {
+          expect(
+            () => parseRawMeal(rawMeal(mealExtra: {'isClosed': invalid})),
+            throwsFormatException,
+            reason: 'isClosed=$invalid',
+          );
+        }
+      });
+    });
+
     test('data가 빈 배열이면 모든 식사 리스트가 비어 있음', () {
       final weekMeal = parseRawMeal(
         jsonEncode({

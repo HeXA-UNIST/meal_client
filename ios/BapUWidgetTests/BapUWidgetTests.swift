@@ -261,6 +261,36 @@ final class BapUWidgetTests: XCTestCase {
     )
   }
 
+  func testClosedMealShowsClosedStatusInsteadOfOperatingHours() throws {
+    let lunchTime = try kstDate(year: 2026, month: 8, day: 3, hour: 12, minute: 0)
+    try writeInfoCache()
+    try writeMealCache(modifiedAt: lunchTime, dormIsClosed: true)
+    let reader = WidgetCacheReader(containerURL: cacheDirectory, languageCode: "ko")
+
+    // 한식·할랄은 같은 식사 항목을 쓰므로 둘 다 운영 종료다.
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormKorean).status, .closed)
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormHalal).status, .closed)
+    // 휴무 문구가 담긴 메뉴는 그대로 읽는다.
+    XCTAssertEqual(
+      reader.snapshot(at: lunchTime, selection: .dormKorean).menu,
+      ["쌀밥", "된장찌개"]
+    )
+    // 다른 식당은 영향을 받지 않는다.
+    XCTAssertNotEqual(reader.snapshot(at: lunchTime, selection: .student).status, .closed)
+  }
+
+  func testMealNotClosedKeepsOperatingHoursStatus() throws {
+    let lunchTime = try kstDate(year: 2026, month: 8, day: 3, hour: 12, minute: 0)
+    try writeInfoCache()
+    try writeMealCache(modifiedAt: lunchTime, dormIsClosed: false)
+
+    XCTAssertEqual(
+      WidgetCacheReader(containerURL: cacheDirectory, languageCode: "ko")
+        .snapshot(at: lunchTime, selection: .dormKorean).status,
+      .open
+    )
+  }
+
   func testMondayUsesSundayPrefetchedNextWeekCache() throws {
     let sunday = try kstDate(year: 2026, month: 8, day: 9, hour: 20, minute: 0)
     let monday = try kstDate(year: 2026, month: 8, day: 10, hour: 12, minute: 0)
@@ -354,8 +384,10 @@ final class BapUWidgetTests: XCTestCase {
     weekStart: String = "2026-08-03",
     modifiedAt: Date,
     menuName: String = "쌀밥",
-    dormMenusByTypeJSON: String? = nil
+    dormMenusByTypeJSON: String? = nil,
+    dormIsClosed: Bool? = nil
   ) throws {
+    let dormClosedField = dormIsClosed.map { #""isClosed": \#($0),"# } ?? ""
     let defaultDormGroups = #"""
     [
       {
@@ -389,6 +421,7 @@ final class BapUWidgetTests: XCTestCase {
           "meals": [{
             "dayOfWeek": "MON",
             "timeType": "LUNCH",
+            \#(dormClosedField)
             "menusByType": \#(dormGroups)
           }]
         },
