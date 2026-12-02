@@ -260,7 +260,11 @@ class BapUWidgetFetcherTest {
         assertEquals(emptyList<String>(), data.facultyMenu)
     }
 
-    private fun closedMealJson(dormClosedField: String, studentClosedField: String = ""): String = """
+    private fun closedMealJson(
+        dormClosedField: String,
+        studentClosedField: String = "",
+        dormDinnerClosedField: String = "",
+    ): String = """
         {
           "week": { "startDate": "2026-06-15", "isCurrentWeek": true, "nextWeekStart": null },
           "lastUpdated": "2026-06-15T09:00:00+09:00",
@@ -268,6 +272,17 @@ class BapUWidgetFetcherTest {
             {
               "cafeteria": "DORMITORY",
               "meals": [{
+                "date": "2026-06-15", "dayOfWeek": "MON", "timeType": "DINNER",
+                $dormDinnerClosedField
+                "menusByType": [{
+                  "menuType": "KOREAN",
+                  "sections": [{
+                    "sectionType": "REGULAR", "sectionTitle": null, "calorie": 800,
+                    "sectionAllergens": null,
+                    "menus": [{ "ko": "저녁백반", "en": null, "allergens": [] }]
+                  }]
+                }]
+              }, {
                 "date": "2026-06-15", "dayOfWeek": "MON", "timeType": "LUNCH",
                 $dormClosedField
                 "menusByType": [{
@@ -351,19 +366,36 @@ class BapUWidgetFetcherTest {
 
     @Test
     fun `휴무 판정은 해당 식당과 끼니에만 적용한다`() {
-        val data = BapUWidgetFetcher.parseWidgetMealData(
-            closedMealJson(
-                dormClosedField = "\"isClosed\": true,",
-                studentClosedField = "\"isClosed\": false,",
-            ),
-            "MON", "LUNCH", 1,
+        val json = closedMealJson(
+            dormClosedField = "\"isClosed\": true,",
+            studentClosedField = "\"isClosed\": false,",
+            dormDinnerClosedField = "\"isClosed\": false,",
         )
-        val otherMeal = BapUWidgetFetcher.parseWidgetMealData(
-            closedMealJson(dormClosedField = "\"isClosed\": true,"),
-            "MON", "DINNER", 2,
-        )
+        val lunch = BapUWidgetFetcher.parseWidgetMealData(json, "MON", "LUNCH", 1)
+        val dinner = BapUWidgetFetcher.parseWidgetMealData(json, "MON", "DINNER", 2)
 
-        assertEquals(false, WidgetCafeteria.STUDENT.prefValue in data.closedCafeterias)
-        assertEquals(emptySet<Int>(), otherMeal.closedCafeterias)
+        // 같은 날 기숙사 점심만 휴무이고 학생 식당과 기숙사 저녁은 영향을 받지 않는다.
+        assertEquals(
+            setOf(WidgetCafeteria.DORM_KOREAN.prefValue, WidgetCafeteria.DORM_HALAL.prefValue),
+            lunch.closedCafeterias,
+        )
+        assertEquals(emptySet<Int>(), dinner.closedCafeterias)
+        assertEquals(listOf("저녁백반"), dinner.dormKoreanMenu)
+    }
+
+    @Test
+    fun `저녁만 휴무이면 점심은 휴무로 표시하지 않는다`() {
+        val json = closedMealJson(
+            dormClosedField = "\"isClosed\": false,",
+            dormDinnerClosedField = "\"isClosed\": true,",
+        )
+        val lunch = BapUWidgetFetcher.parseWidgetMealData(json, "MON", "LUNCH", 1)
+        val dinner = BapUWidgetFetcher.parseWidgetMealData(json, "MON", "DINNER", 2)
+
+        assertEquals(emptySet<Int>(), lunch.closedCafeterias)
+        assertEquals(
+            setOf(WidgetCafeteria.DORM_KOREAN.prefValue, WidgetCafeteria.DORM_HALAL.prefValue),
+            dinner.closedCafeterias,
+        )
     }
 }

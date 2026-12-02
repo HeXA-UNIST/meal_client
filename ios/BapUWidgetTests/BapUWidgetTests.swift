@@ -264,17 +264,30 @@ final class BapUWidgetTests: XCTestCase {
   func testClosedMealShowsClosedStatusInsteadOfOperatingHours() throws {
     let lunchTime = try kstDate(year: 2026, month: 8, day: 3, hour: 12, minute: 0)
     try writeInfoCache()
-    try writeMealCache(modifiedAt: lunchTime, dormIsClosed: true)
+    // 파서가 만드는 휴무 끼니처럼 한식·할랄 모두 휴무 문구만 담는다.
+    let closedGroups = #"""
+    [
+      {"menuType": "KOREAN", "sections": [{"sectionType": "REGULAR", "menus": [
+        {"ko": "한글날", "en": "Hangul Day"}
+      ]}]},
+      {"menuType": "HALAL", "sections": [{"sectionType": "REGULAR", "menus": [
+        {"ko": "한글날", "en": "Hangul Day"}
+      ]}]}
+    ]
+    """#
+    try writeMealCache(
+      modifiedAt: lunchTime,
+      dormMenusByTypeJSON: closedGroups,
+      dormIsClosed: true
+    )
     let reader = WidgetCacheReader(containerURL: cacheDirectory, languageCode: "ko")
 
     // 한식·할랄은 같은 식사 항목을 쓰므로 둘 다 운영 종료다.
     XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormKorean).status, .closed)
     XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormHalal).status, .closed)
-    // 휴무 문구가 담긴 메뉴는 그대로 읽는다.
-    XCTAssertEqual(
-      reader.snapshot(at: lunchTime, selection: .dormKorean).menu,
-      ["쌀밥", "된장찌개"]
-    )
+    // 휴무 문구는 일반 메뉴처럼 그대로 읽는다.
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormKorean).menu, ["한글날"])
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormHalal).menu, ["한글날"])
     // 다른 식당은 영향을 받지 않는다.
     XCTAssertNotEqual(reader.snapshot(at: lunchTime, selection: .student).status, .closed)
   }
