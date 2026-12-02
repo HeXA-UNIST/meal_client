@@ -461,6 +461,53 @@ void main() {
     });
   }
 
+  testWidgets('기숙사 할랄만 휴무이면 할랄 카드만 운영시간을 표시하지 않는다', (tester) async {
+    // KST 2026-08-10(월) 08:00:30 — 기숙사 조식 운영 시간 안이다.
+    final now = DateTime.utc(2026, 8, 9, 23, 0, 30);
+    final info = AppInfo.fromJson({
+      'announcement': null,
+      'operatingHours': {
+        'weekday': {
+          'dormitory': {
+            'breakfast': {'start': '08:00', 'end': '09:00'},
+          },
+        },
+        'weekend': <String, dynamic>{},
+      },
+    });
+    final data = _mealResponse(DateTime.utc(2026, 8, 10));
+    const sections = [
+      MealSection(
+        type: MealSectionType.regular,
+        menu: [MealMenuItem(ko: '메뉴')],
+      ),
+    ];
+    data.weekMeal[DayOfWeek.mon][MealOfDay.breakfast][Cafeteria.dormitory]
+        .addAll(const [
+          KoreanMeal(sections: sections),
+          HalalMeal(sections: sections, isClosed: true),
+        ]);
+    await tester.pumpWidget(
+      _buildHomePage(
+        () => now,
+        loadAppInfo: () async => info,
+        loadCachedMeal: () async => data,
+        refreshMeal: () async => data,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final cards = tester.widgetList<MealCard>(find.byType(MealCard)).toList();
+    expect(cards, hasLength(2));
+    expect(cards[0].meal, isA<KoreanMeal>());
+    expect(cards[0].operatingTimeLabel, '08:00 - 09:00');
+    expect(cards[0].isOperating, isTrue);
+    expect(cards[1].meal, isA<HalalMeal>());
+    expect(cards[1].operatingTimeLabel, isNull);
+    expect(cards[1].isOperating, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final platform in [
     MealNotificationPlatform.android,
     MealNotificationPlatform.ios,

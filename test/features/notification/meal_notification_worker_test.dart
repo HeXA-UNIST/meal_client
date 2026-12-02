@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart' show TimeOfDay;
@@ -308,6 +309,26 @@ void main() {
       expect(contentIds(weekMeal), [3, 4]);
     });
 
+    test('할랄만 휴무이면 한식 알림만 남긴다', () {
+      final weekMeal = _notificationWeekMeal();
+      _setDormClosed(weekMeal, korean: false, halal: true);
+
+      expect(contentIds(weekMeal), [1, 3, 4]);
+    });
+
+    test('한식만 휴무이면 할랄 알림만 남긴다', () {
+      final weekMeal = _notificationWeekMeal();
+      _setDormClosed(weekMeal, korean: true, halal: false);
+
+      expect(contentIds(weekMeal), [2, 3, 4]);
+    });
+
+    test('그룹 단위 isClosed를 파싱한 식단도 같은 그룹만 알림에서 제외한다', () {
+      final weekMeal = parseRawMeal(_dormRawMeal(halalClosed: true));
+
+      expect(contentIds(weekMeal), [1]);
+    });
+
     test('휴무 문구는 키워드 알림에도 일치시키지 않는다', () {
       final weekMeal = _notificationWeekMeal();
       expect(contentIds(weekMeal, keywords: ['학생']), [9]);
@@ -320,6 +341,80 @@ void main() {
     });
   });
 }
+
+// 기숙사 점심의 한식·할랄 그룹 휴무 여부를 각각 지정한다.
+void _setDormClosed(
+  WeekMeal weekMeal, {
+  required bool korean,
+  required bool halal,
+}) {
+  weekMeal[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.dormitory]
+    ..clear()
+    ..addAll([
+      KoreanMeal(
+        sections: const [
+          MealSection(
+            type: MealSectionType.regular,
+            menu: [MealMenuItem(ko: '김치찌개')],
+          ),
+        ],
+        isClosed: korean,
+      ),
+      HalalMeal(
+        sections: const [
+          MealSection(
+            type: MealSectionType.regular,
+            menu: [MealMenuItem(ko: '할랄 치킨')],
+          ),
+        ],
+        isClosed: halal,
+      ),
+    ]);
+}
+
+// 끼니 단위 isClosed는 false이고 그룹 단위로 할랄만 휴무일 수 있는 서버 응답.
+String _dormRawMeal({required bool halalClosed}) => jsonEncode({
+  'week': {
+    'startDate': '2026-07-20',
+    'isCurrentWeek': true,
+    'nextWeekStart': null,
+  },
+  'lastUpdated': '2026-07-20T09:00:00+09:00',
+  'data': [
+    {
+      'cafeteria': 'DORMITORY',
+      'meals': [
+        {
+          'date': '2026-07-20',
+          'dayOfWeek': 'MON',
+          'timeType': 'LUNCH',
+          'isClosed': false,
+          'menusByType': [
+            for (final (menuType, closed) in [
+              ('KOREAN', false),
+              ('HALAL', halalClosed),
+            ])
+              {
+                'menuType': menuType,
+                'isClosed': closed,
+                'sections': [
+                  {
+                    'sectionType': 'REGULAR',
+                    'sectionTitle': null,
+                    'calorie': null,
+                    'sectionAllergens': null,
+                    'menus': [
+                      {'ko': closed ? '휴무' : '정상 메뉴', 'en': null},
+                    ],
+                  },
+                ],
+              },
+          ],
+        },
+      ],
+    },
+  ],
+});
 
 Meal _closedMealWithMenu(String menu) => Meal(
   sections: [

@@ -30,23 +30,23 @@ object BapUWidgetMealParser {
 
                 // 생략된 이전 데이터는 휴무가 아니다. optBoolean은 "true" 같은 문자열도
                 // 참으로 바꾸므로 실제 boolean 값만 인정한다.
-                if (mealJson.opt("isClosed") == true) {
-                    when (cafeteria) {
-                        // 한 식사 항목이 한식·할랄 그룹을 모두 가지므로 둘 다 휴무다.
-                        BapUWidgetContract.Api.CAFETERIA_DORMITORY -> {
-                            closedCafeterias.add(WidgetCafeteria.DORM_KOREAN.prefValue)
-                            closedCafeterias.add(WidgetCafeteria.DORM_HALAL.prefValue)
-                        }
-                        BapUWidgetContract.Api.CAFETERIA_STUDENT ->
-                            closedCafeterias.add(WidgetCafeteria.STUDENT.prefValue)
-                        BapUWidgetContract.Api.CAFETERIA_FACULTY ->
-                            closedCafeterias.add(WidgetCafeteria.FACULTY.prefValue)
-                    }
-                }
+                val mealClosed = mealJson.opt("isClosed") == true
 
                 val menuGroups = mealJson.getJSONArray("menusByType")
+                val presentGroups = mutableSetOf<WidgetCafeteria>()
                 for (k in 0 until menuGroups.length()) {
                     val groupJson = menuGroups.getJSONObject(k)
+                    // 그룹(한식·할랄) 플래그가 있으면 우선하고, 생략된 이전 데이터는 끼니 단위
+                    // 플래그를 따른다. 그룹 값이 boolean이 아니면 휴무로 보지 않는다.
+                    val groupClosed = if (groupJson.has("isClosed")) {
+                        groupJson.opt("isClosed") == true
+                    } else {
+                        mealClosed
+                    }
+                    closedWidgetCafeteria(cafeteria, groupJson.optString("menuType"))?.let {
+                        presentGroups.add(it)
+                        if (groupClosed) closedCafeterias.add(it.prefValue)
+                    }
                     val parsed = parseRegularMenuGroup(groupJson, languageCode) ?: continue
 
                     when (cafeteria) {
@@ -68,6 +68,13 @@ object BapUWidgetMealParser {
                             }
                     }
                 }
+
+                // 해당 그룹 항목이 아예 없으면 끼니 단위 플래그를 따른다(이전 동작 유지).
+                if (mealClosed) {
+                    for (target in widgetCafeteriasOf(cafeteria)) {
+                        if (target !in presentGroups) closedCafeterias.add(target.prefValue)
+                    }
+                }
             }
         }
 
@@ -79,6 +86,29 @@ object BapUWidgetMealParser {
             facultyMenu = facultyMenu ?: emptyList(),
             closedCafeterias = closedCafeterias,
         )
+    }
+
+    /** 휴무인 메뉴 그룹이 대응하는 위젯 식당. 위젯이 다루지 않는 그룹은 null이다. */
+    private fun closedWidgetCafeteria(cafeteria: String, menuType: String): WidgetCafeteria? =
+        when (cafeteria) {
+            BapUWidgetContract.Api.CAFETERIA_DORMITORY -> when (menuType) {
+                BapUWidgetContract.Api.MENU_KOREAN -> WidgetCafeteria.DORM_KOREAN
+                BapUWidgetContract.Api.MENU_HALAL -> WidgetCafeteria.DORM_HALAL
+                else -> null
+            }
+            BapUWidgetContract.Api.CAFETERIA_STUDENT ->
+                if (menuType == BapUWidgetContract.Api.MENU_KOREAN) WidgetCafeteria.STUDENT else null
+            BapUWidgetContract.Api.CAFETERIA_FACULTY ->
+                if (menuType == BapUWidgetContract.Api.MENU_KOREAN) WidgetCafeteria.FACULTY else null
+            else -> null
+        }
+
+    /** 서버 식당이 대응하는 위젯 식당 목록. */
+    private fun widgetCafeteriasOf(cafeteria: String): List<WidgetCafeteria> = when (cafeteria) {
+        BapUWidgetContract.Api.CAFETERIA_DORMITORY -> listOf(WidgetCafeteria.DORM_KOREAN, WidgetCafeteria.DORM_HALAL)
+        BapUWidgetContract.Api.CAFETERIA_STUDENT -> listOf(WidgetCafeteria.STUDENT)
+        BapUWidgetContract.Api.CAFETERIA_FACULTY -> listOf(WidgetCafeteria.FACULTY)
+        else -> emptyList()
     }
 
     private fun parseRegularMenuGroup(groupJson: JSONObject, languageCode: String): List<String>? {

@@ -576,6 +576,8 @@ void main() {
     group('isClosed', () {
       String rawMeal({
         Map<String, Object?> mealExtra = const {},
+        // 메뉴 그룹(KOREAN·HALAL)별로 덧붙일 필드. 그룹 단위 isClosed 등에 쓴다.
+        Map<String, Map<String, Object?>> groupExtra = const {},
         List<String> extraSectionTypes = const [],
       }) => jsonEncode({
         'week': {
@@ -597,6 +599,7 @@ void main() {
                   for (final menuType in ['KOREAN', 'HALAL'])
                     {
                       'menuType': menuType,
+                      ...?groupExtra[menuType],
                       'sections': [
                         {
                           'sectionType': 'REGULAR',
@@ -681,6 +684,117 @@ void main() {
             () => parseRawMeal(rawMeal(mealExtra: {'isClosed': invalid})),
             throwsFormatException,
             reason: 'isClosed=$invalid',
+          );
+        }
+      });
+
+      test('그룹 단위 isClosed는 해당 그룹만 휴무로 읽는다', () {
+        // 할랄만 휴무, 끼니 단위 플래그는 false다.
+        final halalOnly = parsedMeals(
+          rawMeal(
+            mealExtra: {'isClosed': false},
+            groupExtra: {
+              'KOREAN': {'isClosed': false},
+              'HALAL': {'isClosed': true},
+            },
+          ),
+        );
+        expect(halalOnly.map((meal) => meal.isClosed), [false, true]);
+        expect(halalOnly[0], isA<KoreanMeal>());
+        expect(halalOnly[1], isA<HalalMeal>());
+
+        // 한식만 휴무.
+        final koreanOnly = parsedMeals(
+          rawMeal(
+            mealExtra: {'isClosed': false},
+            groupExtra: {
+              'KOREAN': {'isClosed': true},
+              'HALAL': {'isClosed': false},
+            },
+          ),
+        );
+        expect(koreanOnly.map((meal) => meal.isClosed), [true, false]);
+
+        // 그룹 값은 끼니 단위 값이 true여도 우선한다.
+        final groupWins = parsedMeals(
+          rawMeal(
+            mealExtra: {'isClosed': true},
+            groupExtra: {
+              'KOREAN': {'isClosed': true},
+              'HALAL': {'isClosed': false},
+            },
+          ),
+        );
+        expect(groupWins.map((meal) => meal.isClosed), [true, false]);
+      });
+
+      test('그룹 플래그가 생략되면 끼니 단위 플래그를 따른다', () {
+        // 이전 데이터: 그룹 키 없음.
+        expect(
+          parsedMeals(rawMeal(mealExtra: {'isClosed': true}))
+              .map((meal) => meal.isClosed),
+          everyElement(isTrue),
+        );
+        // 한쪽 그룹만 키가 있으면 나머지 그룹만 끼니 단위 값으로 되돌아간다.
+        expect(
+          parsedMeals(
+            rawMeal(
+              mealExtra: {'isClosed': true},
+              groupExtra: {
+                'HALAL': {'isClosed': false},
+              },
+            ),
+          ).map((meal) => meal.isClosed),
+          [true, false],
+        );
+        expect(
+          parsedMeals(
+            rawMeal(
+              groupExtra: {
+                'HALAL': {'isClosed': true},
+              },
+            ),
+          ).map((meal) => meal.isClosed),
+          [false, true],
+        );
+      });
+
+      test('편의점·특식 코너 숨김은 휴무 그룹에만 적용한다', () {
+        const extras = ['CONVENIENCE', 'SPECIAL'];
+        final meals = parsedMeals(
+          rawMeal(
+            mealExtra: {'isClosed': false},
+            groupExtra: {
+              'KOREAN': {'isClosed': false},
+              'HALAL': {'isClosed': true},
+            },
+            extraSectionTypes: extras,
+          ),
+        );
+
+        expect(meals[0].sections.map((section) => section.type), [
+          MealSectionType.regular,
+          MealSectionType.convenience,
+          MealSectionType.special,
+        ]);
+        expect(meals[1].sections.map((section) => section.type), [
+          MealSectionType.regular,
+        ]);
+      });
+
+      test('그룹 isClosed가 boolean이 아니면 거부한다', () {
+        for (final invalid in [null, 0, 1, 'true', 'false']) {
+          expect(
+            () => parseRawMeal(
+              rawMeal(
+                mealExtra: {'isClosed': false},
+                groupExtra: {
+                  'HALAL': {'isClosed': invalid},
+                },
+              ),
+            ),
+            throwsFormatException,
+            reason: 'group isClosed=$invalid',
           );
         }
       });

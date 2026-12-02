@@ -398,4 +398,167 @@ class BapUWidgetFetcherTest {
             dinner.closedCafeterias,
         )
     }
+
+    // 점심 한 끼니의 끼니·그룹 단위 isClosed 필드를 각각 주입하는 fixture(필드는 `"isClosed": true,` 꼴).
+    private fun groupClosedMealJson(
+        mealField: String = "",
+        dormKoreanField: String = "",
+        dormHalalField: String = "",
+        studentField: String = "",
+        facultyField: String = "",
+    ): String = """
+        {
+          "week": { "startDate": "2026-06-15", "isCurrentWeek": true, "nextWeekStart": null },
+          "lastUpdated": "2026-06-15T09:00:00+09:00",
+          "data": [
+            {
+              "cafeteria": "DORMITORY",
+              "meals": [{
+                "date": "2026-06-15", "dayOfWeek": "MON", "timeType": "LUNCH",
+                $mealField
+                "menusByType": [{
+                  "menuType": "KOREAN",
+                  $dormKoreanField
+                  "sections": [{
+                    "sectionType": "REGULAR", "sectionTitle": null, "calorie": 800,
+                    "sectionAllergens": null,
+                    "menus": [{ "ko": "한식", "en": null, "allergens": [] }]
+                  }]
+                }, {
+                  "menuType": "HALAL",
+                  $dormHalalField
+                  "sections": [{
+                    "sectionType": "REGULAR", "sectionTitle": null, "calorie": 800,
+                    "sectionAllergens": null,
+                    "menus": [{ "ko": "할랄", "en": null, "allergens": [] }]
+                  }]
+                }]
+              }]
+            },
+            {
+              "cafeteria": "STUDENT",
+              "meals": [{
+                "date": "2026-06-15", "dayOfWeek": "MON", "timeType": "LUNCH",
+                $mealField
+                "menusByType": [{
+                  "menuType": "KOREAN",
+                  $studentField
+                  "sections": [{
+                    "sectionType": "REGULAR", "sectionTitle": null, "calorie": 700,
+                    "sectionAllergens": null,
+                    "menus": [{ "ko": "학생덮밥", "en": null, "allergens": [] }]
+                  }]
+                }]
+              }]
+            },
+            {
+              "cafeteria": "FACULTY",
+              "meals": [{
+                "date": "2026-06-15", "dayOfWeek": "MON", "timeType": "LUNCH",
+                "menusByType": [{
+                  "menuType": "KOREAN",
+                  $facultyField
+                  "sections": [{
+                    "sectionType": "REGULAR", "sectionTitle": null, "calorie": 700,
+                    "sectionAllergens": null,
+                    "menus": [{ "ko": "교직원덮밥", "en": null, "allergens": [] }]
+                  }]
+                }]
+              }]
+            }
+          ]
+        }
+    """.trimIndent()
+
+    private fun parseGroupClosed(json: String): Set<Int> =
+        BapUWidgetFetcher.parseWidgetMealData(json, "MON", "LUNCH", 1).closedCafeterias
+
+    @Test
+    fun `할랄 그룹만 휴무이면 기숙사 할랄만 휴무다`() {
+        val closed = parseGroupClosed(
+            groupClosedMealJson(
+                mealField = "\"isClosed\": false,",
+                dormKoreanField = "\"isClosed\": false,",
+                dormHalalField = "\"isClosed\": true,",
+            ),
+        )
+
+        assertEquals(setOf(WidgetCafeteria.DORM_HALAL.prefValue), closed)
+    }
+
+    @Test
+    fun `한식 그룹만 휴무이면 기숙사 한식만 휴무다`() {
+        val closed = parseGroupClosed(
+            groupClosedMealJson(
+                mealField = "\"isClosed\": false,",
+                dormKoreanField = "\"isClosed\": true,",
+                dormHalalField = "\"isClosed\": false,",
+            ),
+        )
+
+        assertEquals(setOf(WidgetCafeteria.DORM_KOREAN.prefValue), closed)
+    }
+
+    @Test
+    fun `그룹 플래그가 끼니 단위 플래그보다 우선한다`() {
+        val closed = parseGroupClosed(
+            groupClosedMealJson(
+                mealField = "\"isClosed\": true,",
+                dormKoreanField = "\"isClosed\": true,",
+                dormHalalField = "\"isClosed\": false,",
+            ),
+        )
+
+        // 끼니 단위 true를 받은 학생 식당(그룹 키 없음)은 그대로 휴무다.
+        assertEquals(
+            setOf(WidgetCafeteria.DORM_KOREAN.prefValue, WidgetCafeteria.STUDENT.prefValue),
+            closed,
+        )
+    }
+
+    @Test
+    fun `그룹 플래그가 생략된 그룹만 끼니 단위 플래그를 따른다`() {
+        val closed = parseGroupClosed(
+            groupClosedMealJson(
+                mealField = "\"isClosed\": true,",
+                dormHalalField = "\"isClosed\": false,",
+            ),
+        )
+
+        assertEquals(
+            setOf(
+                WidgetCafeteria.DORM_KOREAN.prefValue,
+                WidgetCafeteria.STUDENT.prefValue,
+            ),
+            closed,
+        )
+    }
+
+    @Test
+    fun `학생·교직원 식당은 한식 그룹 플래그를 따른다`() {
+        val closed = parseGroupClosed(
+            groupClosedMealJson(
+                studentField = "\"isClosed\": true,",
+                facultyField = "\"isClosed\": true,",
+            ),
+        )
+
+        assertEquals(
+            setOf(WidgetCafeteria.STUDENT.prefValue, WidgetCafeteria.FACULTY.prefValue),
+            closed,
+        )
+    }
+
+    @Test
+    fun `boolean이 아닌 그룹 isClosed 값은 휴무로 변환하지 않는다`() {
+        val closed = parseGroupClosed(
+            groupClosedMealJson(
+                dormKoreanField = "\"isClosed\": \"true\",",
+                dormHalalField = "\"isClosed\": 1,",
+                studentField = "\"isClosed\": null,",
+            ),
+        )
+
+        assertEquals(emptySet<Int>(), closed)
+    }
 }

@@ -22,7 +22,7 @@ WeekMeal parseRawMeal(String jsonStr) {
       );
       // 필드가 생략된 이전 데이터는 false다. 값이 있으면 null·문자열·숫자를
       // 참/거짓으로 변환하지 않고 bool만 허용한다.
-      final isClosed = mealJson.containsKey('isClosed')
+      final mealIsClosed = mealJson.containsKey('isClosed')
           ? _requiredBool(mealJson['isClosed'], 'data[].meals[].isClosed')
           : false;
       final cafeteriaMeals = weekMeal[dayOfWeek][mealOfDay][cafeteria];
@@ -40,6 +40,14 @@ WeekMeal parseRawMeal(String jsonStr) {
           groupJson['menuType'],
           'data[].meals[].menusByType[].menuType',
         );
+        // 그룹(한식·할랄)별 휴무 플래그가 있으면 우선하고, 생략된 이전 데이터는
+        // 끼니 단위 플래그를 따른다. 그룹 값도 bool만 허용한다.
+        final isClosed = groupJson.containsKey('isClosed')
+            ? _requiredBool(
+                groupJson['isClosed'],
+                'data[].meals[].menusByType[].isClosed',
+              )
+            : mealIsClosed;
         final sections = _requiredList(
           groupJson['sections'],
           'data[].meals[].menusByType[].sections',
@@ -60,7 +68,7 @@ WeekMeal parseRawMeal(String jsonStr) {
           if (sectionType == null || sectionType == MealSectionType.salad) {
             continue;
           }
-          // 휴무 끼니에는 휴무 문구(REGULAR)만 보여 주고 편의점·특식 코너는 숨긴다.
+          // 휴무 그룹에는 휴무 문구(REGULAR)만 보여 주고 편의점·특식 코너는 숨긴다.
           if (isClosed &&
               (sectionType == MealSectionType.convenience ||
                   sectionType == MealSectionType.special)) {
@@ -307,7 +315,8 @@ class MealSection {
 class Meal {
   final List<MealSection> sections;
 
-  /// 서버가 해당 식당·날짜·끼니를 휴무로 판정했는지 여부. 이때 메뉴에는
+  /// 서버가 해당 식당·날짜·끼니의 이 메뉴 그룹(한식·할랄)을 휴무로 판정했는지
+  /// 여부. 그룹 플래그가 없으면 끼니 단위 플래그를 따른다. 이때 메뉴에는
   /// 휴무 문구가 들어 있으므로 운영시간 등 정상 운영 정보를 표시하지 않는다.
   final bool isClosed;
 
