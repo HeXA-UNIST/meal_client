@@ -156,6 +156,8 @@ private struct MealResponseItem: Decodable {
 
 private struct MenuGroup: Decodable {
   let menuType: String
+  // 그룹별 휴무. 생략하면 끼니 단위 isClosed를 따른다. 값이 있으면 boolean만 디코딩된다.
+  let isClosed: Bool?
   let sections: [MenuSection]
 }
 
@@ -394,8 +396,8 @@ struct WidgetCacheReader {
       selection: selection,
       meal: meal,
       menu: menu,
-      // 휴무로 판정된 끼니는 운영시간 기반 상태보다 우선해 운영 종료로 표시한다.
-      status: mealItem?.isClosed == true
+      // 휴무로 판정된 그룹은 운영시간 기반 상태보다 우선해 운영 종료로 표시한다.
+      status: isClosed(mealItem, selection: selection)
         ? .closed
         : operatingStatus(range: range, at: date)
     )
@@ -486,18 +488,37 @@ struct WidgetCacheReader {
     from mealItem: MealResponseItem?,
     selection: WidgetMenuSelection
   ) -> [String] {
-    let groups = mealItem?.menusByType ?? []
+    selectedGroup(in: mealItem, selection: selection).map(regularMenu(of:)) ?? []
+  }
 
-    // Android와 같이 같은 menuType을 순서대로 보되, REGULAR 메뉴가 실제로
-    // 존재하는 첫 그룹만 사용한다. 여러 그룹을 합쳐 중복 메뉴를 만들지 않는다.
-    for group in groups where group.menuType == selection.apiMenuType {
-      let menu = group.sections
-        .filter { $0.sectionType == "REGULAR" }
-        .flatMap(\.menus)
-        .compactMap { $0.localizedName(for: languageCode) }
-      if !menu.isEmpty { return menu }
-    }
-    return []
+  // Android와 같이 같은 menuType을 순서대로 보되, REGULAR 메뉴가 실제로
+  // 존재하는 첫 그룹만 사용한다. 여러 그룹을 합쳐 중복 메뉴를 만들지 않는다.
+  // 메뉴가 있는 그룹이 없으면 첫 그룹을 반환한다.
+  private func selectedGroup(
+    in mealItem: MealResponseItem?,
+    selection: WidgetMenuSelection
+  ) -> MenuGroup? {
+    let groups = (mealItem?.menusByType ?? []).filter { $0.menuType == selection.apiMenuType }
+    return groups.first { !regularMenu(of: $0).isEmpty } ?? groups.first
+  }
+
+  private func regularMenu(of group: MenuGroup) -> [String] {
+    group.sections
+      .filter { $0.sectionType == "REGULAR" }
+      .flatMap(\.menus)
+      .compactMap { $0.localizedName(for: languageCode) }
+  }
+
+  // 선택한 메뉴 그룹의 휴무 여부다. 그룹 값이 생략되었거나 해당 그룹이 없으면
+  // 끼니 단위 isClosed를, 그것도 없으면 휴무가 아닌 것으로 본다.
+  // 학생·교직원식당은 한식 그룹 하나만 가지므로 apiMenuType(KOREAN) 그룹을 따른다.
+  private func isClosed(
+    _ mealItem: MealResponseItem?,
+    selection: WidgetMenuSelection
+  ) -> Bool {
+    selectedGroup(in: mealItem, selection: selection)?.isClosed
+      ?? mealItem?.isClosed
+      ?? false
   }
 
   private func mealResponse(for date: Date, input: WidgetTimelineInput) -> MealResponse? {
