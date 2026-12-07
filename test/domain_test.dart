@@ -856,11 +856,6 @@ void main() {
             'allergens': [0],
           },
           {
-            'ko': '20 포함',
-            'en': null,
-            'allergens': [20],
-          },
-          {
             'ko': '문자 원소',
             'en': null,
             'allergens': ['1'],
@@ -893,6 +888,53 @@ void main() {
             );
           }
         }
+      });
+
+      test('19를 초과하는 알레르기 번호는 무시하고 유효한 1~19 번호는 유지한다', () {
+        MealMenuItem parseSingleItem({
+          required Object? sectionAllergens,
+          required Map<String, Object?> menuJson,
+        }) =>
+            parseRawMeal(
+                  rawWithAllergens(
+                    sectionAllergens: sectionAllergens,
+                    menuJson: menuJson,
+                  ),
+                )[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.student]
+                .single
+                .sections
+                .single
+                .menu
+                .single;
+
+        final mixedItem = parseSingleItem(
+          sectionAllergens: null,
+          menuJson: {
+            'ko': '메뉴 A',
+            'en': null,
+            'allergens': [5, 20],
+          },
+        );
+        expect(mixedItem.allergens, {5});
+        expect(mixedItem.isSectionAllergens, isFalse);
+
+        final onlyFutureItem = parseSingleItem(
+          sectionAllergens: null,
+          menuJson: {
+            'ko': '메뉴 B',
+            'en': null,
+            'allergens': [20],
+          },
+        );
+        expect(onlyFutureItem.allergens, isEmpty);
+        expect(onlyFutureItem.isSectionAllergens, isFalse);
+
+        final sectionFallbackItem = parseSingleItem(
+          sectionAllergens: [1, 20],
+          menuJson: {'ko': '메뉴 C', 'en': null, 'allergens': null},
+        );
+        expect(sectionFallbackItem.allergens, {1});
+        expect(sectionFallbackItem.isSectionAllergens, isTrue);
       });
     });
 

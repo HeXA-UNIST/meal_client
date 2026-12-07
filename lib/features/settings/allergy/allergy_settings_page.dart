@@ -5,7 +5,7 @@ import 'package:meal_client/domain/allergen.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
 
 import '../bapu_settings.dart';
-import 'allergen_names.dart';
+import 'allergy_settings.dart';
 
 class AllergySettingsPage extends StatelessWidget {
   const AllergySettingsPage({super.key});

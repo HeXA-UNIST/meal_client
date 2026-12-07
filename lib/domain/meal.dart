@@ -255,11 +255,13 @@ bool _requiredBool(Object? value, String fieldName) {
 }
 
 // 알레르기 값이 잘못돼도 한 주 식단 전체를 버리지 않도록 정보 미제공으로 본다.
+// 앱이 아직 모르는 19 초과 번호는 건너뛰어 기존 1~19 경고를 유지한다.
 Set<int>? _lenientAllergens(Object? value) {
   if (value is! List) return null;
   final ids = <int>{};
   for (final element in value) {
-    if (element is! int || !isValidAllergenId(element)) return null;
+    if (element is! int || element < minAllergenId) return null;
+    if (element > maxAllergenId) continue;
     ids.add(element);
   }
   return Set.unmodifiable(ids);

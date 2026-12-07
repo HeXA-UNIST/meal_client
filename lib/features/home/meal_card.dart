@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:meal_client/domain/meal.dart';
-import 'package:meal_client/features/settings/allergy/allergen_names.dart';
+import 'package:meal_client/features/settings/allergy/allergy_settings.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
 
 // Pretendard w700에서 가장 넓은 숫자('0')와 실사용 최대 자릿수 기준 최악의 경우 문자열.
