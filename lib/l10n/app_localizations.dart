@@ -227,6 +227,24 @@ abstract class AppLocalizations {
   /// **'식단 정보를 불러올 수 없어요.'**
   String get cannotLoadMeal;
 
+  /// No description provided for @copyMenu.
+  ///
+  /// In ko, this message translates to:
+  /// **'메뉴 복사하기'**
+  String get copyMenu;
+
+  /// No description provided for @mealCopied.
+  ///
+  /// In ko, this message translates to:
+  /// **'식단을 복사했어요.'**
+  String get mealCopied;
+
+  /// No description provided for @mealCopyFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'식단을 복사하지 못했어요.'**
+  String get mealCopyFailed;
+
   /// No description provided for @noMeal.
   ///
   /// In ko, this message translates to:

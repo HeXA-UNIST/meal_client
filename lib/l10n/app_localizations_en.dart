@@ -76,6 +76,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cannotLoadMeal => 'Cannot load meal information.';
 
   @override
+  String get copyMenu => 'Copy menu';
+
+  @override
+  String get mealCopied => 'Meal copied';
+
+  @override
+  String get mealCopyFailed => 'Couldn’t copy the meal.';
+
+  @override
   String get noMeal => 'There is no meal information.';
 
   @override

@@ -238,6 +238,20 @@ class _MealGridTable extends StatelessWidget {
             final isOperating =
                 operatingTime != null && isToday && operatingTime.contains(now);
 
+            String shareText() => buildMealShareText(
+              cardTitle: title,
+              targetDate: targetDate,
+              mealOfDayLabel: switch (mealOfDay) {
+                MealOfDay.breakfast => l10n.breakfast,
+                MealOfDay.lunch => l10n.lunch,
+                MealOfDay.dinner => l10n.dinner,
+              },
+              meal: meal,
+              languageCode: Localizations.localeOf(context).languageCode,
+              convenienceLabel: l10n.menuSectionConvenience,
+              specialLabel: l10n.menuSectionSpecial,
+            );
+
             return MealCard(
               title: title,
               meal: meal,
@@ -254,32 +268,15 @@ class _MealGridTable extends StatelessWidget {
               ),
               operatingTimeLabel: operatingTime?.label,
               isOperating: isOperating,
-              // 웹에서는 길게 눌러 공유하는 기능을 끈다. 마우스를 올리면
-              // 복사 버튼을 표시하는 방식은 후속 개선으로 남겨 둔다.
+              copyText: kIsWeb ? shareText : null,
               onLongPress: kIsWeb
                   ? null
-                  : (sharePositionOrigin) {
-                      final languageCode = Localizations.localeOf(context)
-                          .languageCode;
-                      SharePlus.instance.share(
-                        ShareParams(
-                          sharePositionOrigin: sharePositionOrigin,
-                          text: buildMealShareText(
-                            cardTitle: title,
-                            targetDate: targetDate,
-                            mealOfDayLabel: switch (mealOfDay) {
-                              MealOfDay.breakfast => l10n.breakfast,
-                              MealOfDay.lunch => l10n.lunch,
-                              MealOfDay.dinner => l10n.dinner,
-                            },
-                            meal: meal,
-                            languageCode: languageCode,
-                            convenienceLabel: l10n.menuSectionConvenience,
-                            specialLabel: l10n.menuSectionSpecial,
-                          ),
-                        ),
-                      );
-                    },
+                  : (origin) => SharePlus.instance.share(
+                      ShareParams(
+                        sharePositionOrigin: origin,
+                        text: shareText(),
+                      ),
+                    ),
             );
           });
         })

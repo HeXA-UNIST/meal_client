@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,6 +49,40 @@ class _TrackingSplashFactory extends InteractiveInkFeatureFactory {
 }
 
 void main() {
+  testWidgets('마우스가 카드를 벗어나도 키보드 포커스가 있는 복사 버튼은 계속 표시한다', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SizedBox(
+            width: 180,
+            child: MealCard(
+              title: 'Dormitory (Korean)',
+              meal: Meal.regular(menu: const [MealMenuItem(ko: '쌀밥')]),
+              copyText: () => '- 쌀밥',
+            ),
+          ),
+        ),
+      ),
+    );
+    final button = find.byType(IconButton).hitTestable();
+    expect(button, findsNothing);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer();
+    await mouse.moveTo(tester.getCenter(find.byType(MealCard)));
+    await tester.pump();
+    expect(button, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await mouse.removePointer();
+    await tester.pump();
+    expect(button, findsOneWidget);
+  });
+
   testWidgets('롱프레스 공유와 햅틱 순서를 유지하고 종료 이벤트 없이 잉크를 제거한다', (tester) async {
     final events = <String>[];
     final factory = _TrackingSplashFactory(InkRipple.splashFactory);

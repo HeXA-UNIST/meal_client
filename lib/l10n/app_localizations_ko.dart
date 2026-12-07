@@ -76,6 +76,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get cannotLoadMeal => '식단 정보를 불러올 수 없어요.';
 
   @override
+  String get copyMenu => '메뉴 복사하기';
+
+  @override
+  String get mealCopied => '식단을 복사했어요.';
+
+  @override
+  String get mealCopyFailed => '식단을 복사하지 못했어요.';
+
+  @override
   String get noMeal => '식단 정보가 없어요.';
 
   @override

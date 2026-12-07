@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +17,7 @@ const _worstCaseKcalText = '1444 kcal';
 // cardWidth는 TableCell 전체 폭이므로 Card 바깥 margin과 하단 메타데이터 영역의
 // 좌우 padding을 제외해야 Row가 실제로 사용할 수 있는 폭을 얻을 수 있다.
 const _cardMargin = 8.0;
+const _copyButtonSize = Size(29, 32);
 const _metadataHorizontalPadding = 16.0;
 // 아래 세 값은 폭 측정과 실제 렌더링에서 반드시 같은 값을 써야 한다. 한쪽만
 // 바꾸면 계산상으로는 들어맞아도 실제 Row가 넘치거나 필요 이상으로 작아진다.
@@ -565,6 +568,7 @@ class MealCard extends StatelessWidget {
     this.operatingTimeLabel,
     this.isOperating = false,
     this.onLongPress,
+    this.copyText,
     this.margin = const EdgeInsets.all(_cardMargin),
   });
 
@@ -574,6 +578,7 @@ class MealCard extends StatelessWidget {
   final String? operatingTimeLabel;
   final bool isOperating;
   final ValueChanged<Rect>? onLongPress;
+  final String Function()? copyText;
   final EdgeInsetsGeometry margin;
 
   @override
@@ -812,6 +817,7 @@ class MealCard extends StatelessWidget {
             child: Center(
               child: Text(
                 title,
+                textAlign: TextAlign.center,
                 style: theme.textTheme.titleSmall!.copyWith(
                   // #006B42 = oklch(0.465091 0.107810 158.53).
                   // sRGB 최대 채도에 가깝고 #E8F7F2에서 APCA Lc 75.26이다.
@@ -868,10 +874,134 @@ class MealCard extends StatelessWidget {
       elevation: 1,
       shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.16667),
       surfaceTintColor: Colors.transparent,
-      // 웹 등 롱프레스 공유가 꺼진 환경에서는 불필요한 GestureDetector 트리를 생략한다.
-      child: onLongPress == null
-          ? cardContent
-          : _LongPressSplash(onLongPress: onLongPress, child: cardContent),
+      child: switch (copyText) {
+        final getText? => _CopyableMealContent(
+          getText: getText,
+          child: cardContent,
+        ),
+        null when onLongPress != null => _LongPressSplash(
+          onLongPress: onLongPress,
+          child: cardContent,
+        ),
+        _ => cardContent,
+      },
+    );
+  }
+}
+
+class _CopyableMealContent extends StatefulWidget {
+  const _CopyableMealContent({required this.getText, required this.child});
+
+  final String Function() getText;
+  final Widget child;
+
+  @override
+  State<_CopyableMealContent> createState() => _CopyableMealContentState();
+}
+
+class _CopyableMealContentState extends State<_CopyableMealContent> {
+  bool _hovered = false;
+  bool _focused = false;
+  bool _copied = false;
+  Timer? _reset;
+
+  Future<void> _copy() async {
+    try {
+      await Clipboard.setData(ClipboardData(text: widget.getText()));
+    } on PlatformException {
+      if (!mounted) return;
+      _reset?.cancel();
+      setState(() => _copied = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context)!.mealCopyFailed)),
+      );
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(
+      const Duration(milliseconds: 1500),
+      () => setState(() => _copied = false),
+    );
+  }
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final visible = _hovered || _focused;
+    final transitionDuration =
+        MediaQuery.disableAnimationsOf(context) ||
+            MediaQuery.reduceMotionOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 120);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          widget.child,
+          Positioned(
+            top: 2,
+            right: 0,
+            width: _copyButtonSize.width,
+            height: _copyButtonSize.height,
+            child: Focus(
+              canRequestFocus: false,
+              onFocusChange: (focused) => setState(() => _focused = focused),
+              child: IgnorePointer(
+                ignoring: !visible,
+                child: AnimatedOpacity(
+                  duration: transitionDuration,
+                  curve: Curves.easeOut,
+                  opacity: visible ? 0.75 : 0,
+                  child: IconButton(
+                    tooltip: _copied
+                        ? AppLocalizations.of(context)!.mealCopied
+                        : AppLocalizations.of(context)!.copyMenu,
+                    style: IconButton.styleFrom(
+                      minimumSize: _copyButtonSize,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: EdgeInsets.zero,
+                      alignment: Alignment.center,
+                      hoverColor: Colors.transparent,
+                      foregroundColor: colors.onSurfaceVariant,
+                    ),
+                    iconSize: 13.5,
+                    icon: AnimatedSwitcher(
+                      duration: transitionDuration,
+                      child: Icon(
+                        _copied ? Icons.check : Icons.content_copy,
+                        key: ValueKey(_copied),
+                        shadows: [
+                          for (final offset in const [
+                            Offset(-0.2, 0),
+                            Offset(0.2, 0),
+                            Offset(0, -0.2),
+                            Offset(0, 0.2),
+                          ])
+                            Shadow(
+                              color: colors.onSurfaceVariant,
+                              offset: offset,
+                            ),
+                        ],
+                      ),
+                    ),
+                    onPressed: _copy,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
