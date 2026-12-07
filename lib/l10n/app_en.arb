@@ -49,6 +49,40 @@
       "count": { "type": "int" }
     }
   },
+  "allergenEgg": "Egg",
+  "allergenMilk": "Milk",
+  "allergenBuckwheat": "Buckwheat",
+  "allergenPeanut": "Peanut",
+  "allergenSoybean": "Soybean",
+  "allergenWheat": "Wheat",
+  "allergenMackerel": "Mackerel",
+  "allergenCrab": "Crab",
+  "allergenShrimp": "Shrimp",
+  "allergenPork": "Pork",
+  "allergenPeach": "Peach",
+  "allergenTomato": "Tomato",
+  "allergenSulfites": "Sulfites",
+  "allergenWalnut": "Walnut",
+  "allergenChicken": "Chicken",
+  "allergenBeef": "Beef",
+  "allergenSquid": "Squid",
+  "allergenShellfish": "Molluscan shellfish (incl. oyster, abalone, mussel)",
+  "allergenShellfishShort": "Molluscan shellfish",
+  "allergenPineNut": "Pine nut",
+  "allergenWarningLabel": "Contains: {allergens}",
+  "@allergenWarningLabel": {
+    "placeholders": {
+      "allergens": { "type": "String" }
+    }
+  },
+  "allergenSectionWarningLabel": "Listed for this section: {allergens}",
+  "@allergenSectionWarningLabel": {
+    "placeholders": {
+      "allergens": { "type": "String" }
+    }
+  },
+  "allergenInfoUnavailable": "No allergen info",
+  "allergyNotice": "Allergen information shown in BapU is based on cafeteria menu sheets. When processing menu data, allergens may be combined across adjacent menu items or listed under a neighboring one, and actual ingredients may differ. Please verify directly before eating.",
   "themeMode": "Theme Mode",
   "themeModeSystem": "System",
   "themeModeLight": "Light",

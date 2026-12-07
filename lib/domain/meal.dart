@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'allergen.dart';
+
 WeekMeal parseRawMeal(String jsonStr) {
   final root = _requiredMap(jsonDecode(jsonStr), 'root');
   final weekMeal = WeekMeal.empty();
@@ -76,6 +78,9 @@ WeekMeal parseRawMeal(String jsonStr) {
           }
 
           final calorie = sectionJson['calorie'];
+          final sectionAllergens = _lenientAllergens(
+            sectionJson['sectionAllergens'],
+          );
           final menus = _requiredList(
             sectionJson['menus'],
             'data[].meals[].menusByType[].sections[].menus',
@@ -86,6 +91,14 @@ WeekMeal parseRawMeal(String jsonStr) {
               menuValue,
               'data[].meals[].menusByType[].sections[].menus[]',
             );
+            // 명시적 null일 때만 섹션 알레르기 정보로 대체하고, 키 누락·비정상 값은
+            // 정보 미제공(null)으로 유지한다.
+            final usesSectionAllergens =
+                menuJson.containsKey('allergens') &&
+                menuJson['allergens'] == null;
+            final allergens = usesSectionAllergens
+                ? sectionAllergens
+                : _lenientAllergens(menuJson['allergens']);
             menuItems.add(
               MealMenuItem(
                 ko: _requiredString(
@@ -96,6 +109,9 @@ WeekMeal parseRawMeal(String jsonStr) {
                   menuJson['en'],
                   'data[].meals[].menusByType[].sections[].menus[].en',
                 ),
+                allergens: allergens,
+                isSectionAllergens:
+                    usesSectionAllergens && sectionAllergens != null,
               ),
             );
           }
@@ -238,11 +254,33 @@ bool _requiredBool(Object? value, String fieldName) {
   throw FormatException('$fieldName 필드는 boolean이어야 합니다.');
 }
 
+// 알레르기 값이 잘못돼도 한 주 식단 전체를 버리지 않도록 정보 미제공으로 본다.
+Set<int>? _lenientAllergens(Object? value) {
+  if (value is! List) return null;
+  final ids = <int>{};
+  for (final element in value) {
+    if (element is! int || !isValidAllergenId(element)) return null;
+    ids.add(element);
+  }
+  return Set.unmodifiable(ids);
+}
+
 class MealMenuItem {
   final String ko;
   final String? en;
 
-  const MealMenuItem({required this.ko, this.en});
+  /// 알레르기 번호(1~19). 빈 집합은 알레르기 없음, null은 정보 미제공이다.
+  final Set<int>? allergens;
+
+  /// [allergens]가 개별 메뉴가 아니라 섹션 공통 목록에서 대체되었는지 여부.
+  final bool isSectionAllergens;
+
+  const MealMenuItem({
+    required this.ko,
+    this.en,
+    this.allergens,
+    this.isSectionAllergens = false,
+  });
 
   String textFor(String languageCode) =>
       _localizedTextFor(ko, en, languageCode);

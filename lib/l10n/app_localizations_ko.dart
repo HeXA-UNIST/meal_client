@@ -146,6 +146,83 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get allergenEgg => '난류(계란)';
+
+  @override
+  String get allergenMilk => '우유';
+
+  @override
+  String get allergenBuckwheat => '메밀';
+
+  @override
+  String get allergenPeanut => '땅콩';
+
+  @override
+  String get allergenSoybean => '대두(콩)';
+
+  @override
+  String get allergenWheat => '밀';
+
+  @override
+  String get allergenMackerel => '고등어';
+
+  @override
+  String get allergenCrab => '게';
+
+  @override
+  String get allergenShrimp => '새우';
+
+  @override
+  String get allergenPork => '돼지고기';
+
+  @override
+  String get allergenPeach => '복숭아';
+
+  @override
+  String get allergenTomato => '토마토';
+
+  @override
+  String get allergenSulfites => '아황산류';
+
+  @override
+  String get allergenWalnut => '호두';
+
+  @override
+  String get allergenChicken => '닭고기';
+
+  @override
+  String get allergenBeef => '쇠고기';
+
+  @override
+  String get allergenSquid => '오징어';
+
+  @override
+  String get allergenShellfish => '조개류(굴, 전복, 홍합 포함)';
+
+  @override
+  String get allergenShellfishShort => '조개류';
+
+  @override
+  String get allergenPineNut => '잣';
+
+  @override
+  String allergenWarningLabel(String allergens) {
+    return '$allergens 포함';
+  }
+
+  @override
+  String allergenSectionWarningLabel(String allergens) {
+    return '이 코너에 $allergens 포함';
+  }
+
+  @override
+  String get allergenInfoUnavailable => '알레르기 정보 없음';
+
+  @override
+  String get allergyNotice =>
+      '밥먹어U에 표시되는 알레르기 유발물질 정보는 구내식당 식단표 기준입니다. 식단표 처리 과정에서 인접한 메뉴 간 알레르기 정보가 합쳐지거나 다른 메뉴에 표시될 수 있으며, 실제 제공되는 음식과 다를 수 있으니 섭취 전 반드시 직접 확인하세요.';
+
+  @override
   String get themeMode => '화면 모드';
 
   @override

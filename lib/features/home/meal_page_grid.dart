@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'package:meal_client/core/constants.dart';
 import 'package:meal_client/domain/meal.dart';
 import 'package:meal_client/features/info/app_info.dart';
+import 'package:meal_client/features/settings/bapu_settings.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
 
 import 'meal_card.dart';
@@ -191,6 +193,10 @@ class _MealGridTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    // 설정 Provider가 없는 테스트 환경에서는 빈 알레르기 집합으로 처리한다.
+    final selectedAllergens = context.select<BapuSettings?, Set<int>>(
+      (settings) => settings?.allergy.enabledIds ?? const <int>{},
+    );
     final (:columns, :cardWidth) = _GridMetricsScope.of(context);
     final leftFill = cardCount <= columns
         ? 0
@@ -235,6 +241,7 @@ class _MealGridTable extends StatelessWidget {
             return MealCard(
               title: title,
               meal: meal,
+              selectedAllergens: selectedAllergens,
               // 바깥 여백은 8dp다. 이웃한 카드에는 각각 6dp의 여백을 두어
               // 가로와 세로 모두 카드 사이가 12dp가 되도록 한다.
               margin: EdgeInsets.fromLTRB(

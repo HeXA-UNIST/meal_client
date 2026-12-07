@@ -359,6 +359,150 @@ abstract class AppLocalizations {
   /// **'{count}개 선택됨'**
   String allergenSelectedCount(int count);
 
+  /// No description provided for @allergenEgg.
+  ///
+  /// In ko, this message translates to:
+  /// **'난류(계란)'**
+  String get allergenEgg;
+
+  /// No description provided for @allergenMilk.
+  ///
+  /// In ko, this message translates to:
+  /// **'우유'**
+  String get allergenMilk;
+
+  /// No description provided for @allergenBuckwheat.
+  ///
+  /// In ko, this message translates to:
+  /// **'메밀'**
+  String get allergenBuckwheat;
+
+  /// No description provided for @allergenPeanut.
+  ///
+  /// In ko, this message translates to:
+  /// **'땅콩'**
+  String get allergenPeanut;
+
+  /// No description provided for @allergenSoybean.
+  ///
+  /// In ko, this message translates to:
+  /// **'대두(콩)'**
+  String get allergenSoybean;
+
+  /// No description provided for @allergenWheat.
+  ///
+  /// In ko, this message translates to:
+  /// **'밀'**
+  String get allergenWheat;
+
+  /// No description provided for @allergenMackerel.
+  ///
+  /// In ko, this message translates to:
+  /// **'고등어'**
+  String get allergenMackerel;
+
+  /// No description provided for @allergenCrab.
+  ///
+  /// In ko, this message translates to:
+  /// **'게'**
+  String get allergenCrab;
+
+  /// No description provided for @allergenShrimp.
+  ///
+  /// In ko, this message translates to:
+  /// **'새우'**
+  String get allergenShrimp;
+
+  /// No description provided for @allergenPork.
+  ///
+  /// In ko, this message translates to:
+  /// **'돼지고기'**
+  String get allergenPork;
+
+  /// No description provided for @allergenPeach.
+  ///
+  /// In ko, this message translates to:
+  /// **'복숭아'**
+  String get allergenPeach;
+
+  /// No description provided for @allergenTomato.
+  ///
+  /// In ko, this message translates to:
+  /// **'토마토'**
+  String get allergenTomato;
+
+  /// No description provided for @allergenSulfites.
+  ///
+  /// In ko, this message translates to:
+  /// **'아황산류'**
+  String get allergenSulfites;
+
+  /// No description provided for @allergenWalnut.
+  ///
+  /// In ko, this message translates to:
+  /// **'호두'**
+  String get allergenWalnut;
+
+  /// No description provided for @allergenChicken.
+  ///
+  /// In ko, this message translates to:
+  /// **'닭고기'**
+  String get allergenChicken;
+
+  /// No description provided for @allergenBeef.
+  ///
+  /// In ko, this message translates to:
+  /// **'쇠고기'**
+  String get allergenBeef;
+
+  /// No description provided for @allergenSquid.
+  ///
+  /// In ko, this message translates to:
+  /// **'오징어'**
+  String get allergenSquid;
+
+  /// No description provided for @allergenShellfish.
+  ///
+  /// In ko, this message translates to:
+  /// **'조개류(굴, 전복, 홍합 포함)'**
+  String get allergenShellfish;
+
+  /// No description provided for @allergenShellfishShort.
+  ///
+  /// In ko, this message translates to:
+  /// **'조개류'**
+  String get allergenShellfishShort;
+
+  /// No description provided for @allergenPineNut.
+  ///
+  /// In ko, this message translates to:
+  /// **'잣'**
+  String get allergenPineNut;
+
+  /// No description provided for @allergenWarningLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'{allergens} 포함'**
+  String allergenWarningLabel(String allergens);
+
+  /// No description provided for @allergenSectionWarningLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'이 코너에 {allergens} 포함'**
+  String allergenSectionWarningLabel(String allergens);
+
+  /// No description provided for @allergenInfoUnavailable.
+  ///
+  /// In ko, this message translates to:
+  /// **'알레르기 정보 없음'**
+  String get allergenInfoUnavailable;
+
+  /// No description provided for @allergyNotice.
+  ///
+  /// In ko, this message translates to:
+  /// **'밥먹어U에 표시되는 알레르기 유발물질 정보는 구내식당 식단표 기준입니다. 식단표 처리 과정에서 인접한 메뉴 간 알레르기 정보가 합쳐지거나 다른 메뉴에 표시될 수 있으며, 실제 제공되는 음식과 다를 수 있으니 섭취 전 반드시 직접 확인하세요.'**
+  String get allergyNotice;
+
   /// No description provided for @themeMode.
   ///
   /// In ko, this message translates to:

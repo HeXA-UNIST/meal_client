@@ -55,6 +55,40 @@
       "count": { "type": "int" }
     }
   },
+  "allergenEgg": "난류(계란)",
+  "allergenMilk": "우유",
+  "allergenBuckwheat": "메밀",
+  "allergenPeanut": "땅콩",
+  "allergenSoybean": "대두(콩)",
+  "allergenWheat": "밀",
+  "allergenMackerel": "고등어",
+  "allergenCrab": "게",
+  "allergenShrimp": "새우",
+  "allergenPork": "돼지고기",
+  "allergenPeach": "복숭아",
+  "allergenTomato": "토마토",
+  "allergenSulfites": "아황산류",
+  "allergenWalnut": "호두",
+  "allergenChicken": "닭고기",
+  "allergenBeef": "쇠고기",
+  "allergenSquid": "오징어",
+  "allergenShellfish": "조개류(굴, 전복, 홍합 포함)",
+  "allergenShellfishShort": "조개류",
+  "allergenPineNut": "잣",
+  "allergenWarningLabel": "{allergens} 포함",
+  "@allergenWarningLabel": {
+    "placeholders": {
+      "allergens": { "type": "String" }
+    }
+  },
+  "allergenSectionWarningLabel": "이 코너에 {allergens} 포함",
+  "@allergenSectionWarningLabel": {
+    "placeholders": {
+      "allergens": { "type": "String" }
+    }
+  },
+  "allergenInfoUnavailable": "알레르기 정보 없음",
+  "allergyNotice": "밥먹어U에 표시되는 알레르기 유발물질 정보는 구내식당 식단표 기준입니다. 식단표 처리 과정에서 인접한 메뉴 간 알레르기 정보가 합쳐지거나 다른 메뉴에 표시될 수 있으며, 실제 제공되는 음식과 다를 수 있으니 섭취 전 반드시 직접 확인하세요.",
   "themeMode": "화면 모드",
   "themeModeSystem": "시스템",
   "themeModeLight": "라이트",

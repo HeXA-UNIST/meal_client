@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:meal_client/core/constants.dart';
+import 'package:meal_client/domain/allergen.dart';
 import 'package:meal_client/features/widget/widget_service.dart';
 import 'package:meal_client/domain/meal.dart';
 import 'package:meal_client/features/notification/meal_notification_period.dart';
@@ -913,7 +914,7 @@ class BapuSettings extends ChangeNotifier {
     final ids = (p.getStringList(StorageKeys.allergenIds) ?? [])
         .map(int.tryParse)
         .whereType<int>()
-        .where((id) => id >= 1 && id <= 19)
+        .where(isValidAllergenId)
         .toSet();
     return AllergySettings(enabledIds: ids);
   }

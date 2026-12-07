@@ -147,6 +147,84 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get allergenEgg => 'Egg';
+
+  @override
+  String get allergenMilk => 'Milk';
+
+  @override
+  String get allergenBuckwheat => 'Buckwheat';
+
+  @override
+  String get allergenPeanut => 'Peanut';
+
+  @override
+  String get allergenSoybean => 'Soybean';
+
+  @override
+  String get allergenWheat => 'Wheat';
+
+  @override
+  String get allergenMackerel => 'Mackerel';
+
+  @override
+  String get allergenCrab => 'Crab';
+
+  @override
+  String get allergenShrimp => 'Shrimp';
+
+  @override
+  String get allergenPork => 'Pork';
+
+  @override
+  String get allergenPeach => 'Peach';
+
+  @override
+  String get allergenTomato => 'Tomato';
+
+  @override
+  String get allergenSulfites => 'Sulfites';
+
+  @override
+  String get allergenWalnut => 'Walnut';
+
+  @override
+  String get allergenChicken => 'Chicken';
+
+  @override
+  String get allergenBeef => 'Beef';
+
+  @override
+  String get allergenSquid => 'Squid';
+
+  @override
+  String get allergenShellfish =>
+      'Molluscan shellfish (incl. oyster, abalone, mussel)';
+
+  @override
+  String get allergenShellfishShort => 'Molluscan shellfish';
+
+  @override
+  String get allergenPineNut => 'Pine nut';
+
+  @override
+  String allergenWarningLabel(String allergens) {
+    return 'Contains: $allergens';
+  }
+
+  @override
+  String allergenSectionWarningLabel(String allergens) {
+    return 'Listed for this section: $allergens';
+  }
+
+  @override
+  String get allergenInfoUnavailable => 'No allergen info';
+
+  @override
+  String get allergyNotice =>
+      'Allergen information shown in BapU is based on cafeteria menu sheets. When processing menu data, allergens may be combined across adjacent menu items or listed under a neighboring one, and actual ingredients may differ. Please verify directly before eating.';
+
+  @override
   String get themeMode => 'Theme Mode';
 
   @override

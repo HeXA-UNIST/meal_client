@@ -212,6 +212,9 @@ void main() {
       expect(meals.first.kcal, 935);
       expect(meals.first.sections.single.type, MealSectionType.regular);
       expect(meals.first.sections.single.title?.textFor('ko'), '천원의 아침밥');
+      expect(meals.first.sections.single.menu[0].allergens, isEmpty);
+      expect(meals.first.sections.single.menu[1].allergens, {1, 5});
+      expect(meals.first.sections.single.menu[1].isSectionAllergens, isFalse);
       expect(meals.last, isA<HalalMeal>());
       expect(meals.last.localizedMenu('en'), ['Halal rice']);
       expect(meals.last.kcal, 958);
@@ -259,6 +262,7 @@ void main() {
       final meals = weekMeal[DayOfWeek.tue][MealOfDay.lunch][Cafeteria.student];
       expect(meals.single.localizedMenu('en'), ['된장찌개']);
       expect(meals.single.kcal, isNull);
+      expect(meals.single.sections.single.menu.single.allergens, isNull);
     });
 
     test('REGULAR 칼로리를 기본값으로 유지하며 SALAD를 제외한다', () {
@@ -328,6 +332,9 @@ void main() {
         'Grab-and-go meal, limited to 30 servings',
       );
       expect(meals.single.sections.last.kcal, 300);
+      expect(meals.single.sections.first.menu.single.allergens, isEmpty);
+      expect(meals.single.sections.last.menu.single.allergens, {1, 2});
+      expect(meals.single.sections.last.menu.single.isSectionAllergens, isTrue);
     });
 
     test('여러 REGULAR 섹션의 같은 칼로리도 단일 kcal로 표시하지 않는다', () {
@@ -796,6 +803,95 @@ void main() {
             throwsFormatException,
             reason: 'group isClosed=$invalid',
           );
+        }
+      });
+    });
+
+    group('allergens', () {
+      String rawWithAllergens({
+        required Object? sectionAllergens,
+        required Map<String, Object?> menuJson,
+      }) => jsonEncode({
+        'week': {
+          'startDate': '2026-06-15',
+          'isCurrentWeek': true,
+          'nextWeekStart': null,
+        },
+        'lastUpdated': '2026-06-15T09:00:00+09:00',
+        'data': [
+          {
+            'cafeteria': 'STUDENT',
+            'meals': [
+              {
+                'date': '2026-06-15',
+                'dayOfWeek': 'MON',
+                'timeType': 'LUNCH',
+                'menusByType': [
+                  {
+                    'menuType': 'KOREAN',
+                    'sections': [
+                      {
+                        'sectionType': 'REGULAR',
+                        'sectionTitle': null,
+                        'calorie': null,
+                        'sectionAllergens': sectionAllergens,
+                        'menus': [menuJson],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+
+      test('누락되거나 잘못된 알레르기 값은 파싱을 실패시키지 않고 sectionAllergens로 대체하지 않는다', () {
+        final cases = <Map<String, Object?>>[
+          {'ko': '키 없음', 'en': null},
+          {'ko': '문자열', 'en': null, 'allergens': '1'},
+          {
+            'ko': '0 포함',
+            'en': null,
+            'allergens': [0],
+          },
+          {
+            'ko': '20 포함',
+            'en': null,
+            'allergens': [20],
+          },
+          {
+            'ko': '문자 원소',
+            'en': null,
+            'allergens': ['1'],
+          },
+        ];
+
+        for (final sectionAllergens in [
+          null,
+          <int>[],
+          [1, 2],
+        ]) {
+          for (final menuJson in cases) {
+            final weekMeal = parseRawMeal(
+              rawWithAllergens(
+                sectionAllergens: sectionAllergens,
+                menuJson: menuJson,
+              ),
+            );
+            final item =
+                weekMeal[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.student]
+                    .single
+                    .sections
+                    .single
+                    .menu
+                    .single;
+            expect(
+              item.allergens,
+              isNull,
+              reason: 'section=$sectionAllergens, menu=$menuJson',
+            );
+          }
         }
       });
     });

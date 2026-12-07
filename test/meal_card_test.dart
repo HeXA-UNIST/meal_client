@@ -553,4 +553,246 @@ void main() {
     expect(afterLoadScale, isNot(equals(beforeLoadScale)));
     expect(afterLoadScale, closeTo(referenceScale, 1e-9));
   });
+
+  group('알레르기 표시', () {
+    Future<void> pumpAllergyCard(
+      WidgetTester tester, {
+      required Meal meal,
+      Set<int> selectedAllergens = const <int>{},
+      double width = 240,
+      MediaQueryData? mediaQuery,
+      ValueChanged<Rect>? onLongPress,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ko'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: MediaQuery(
+            data: mediaQuery ?? const MediaQueryData(),
+            child: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: width,
+                  child: MealCard(
+                    title: '기숙사 식당',
+                    meal: meal,
+                    selectedAllergens: selectedAllergens,
+                    onLongPress: onLongPress,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('알레르기 일치·미제공·제외 조건에 따라 표시와 툴팁·시맨틱을 구분한다', (tester) async {
+      final l10n = lookupAppLocalizations(const Locale('ko'));
+      final dishWarning = l10n.allergenWarningLabel(
+        '${l10n.allergenEgg}, ${l10n.allergenSoybean}',
+      );
+      final sectionWarning = l10n.allergenSectionWarningLabel(
+        l10n.allergenPork,
+      );
+      final unavailable = l10n.allergenInfoUnavailable;
+      final semantics = tester.ensureSemantics();
+      try {
+        await pumpAllergyCard(
+          tester,
+          selectedAllergens: const {10, 5, 1},
+          meal: Meal.regular(
+            menu: const [
+              MealMenuItem(ko: '황태해장국', allergens: {18, 1, 5}),
+              MealMenuItem(
+                ko: '망고주스',
+                allergens: {10},
+                isSectionAllergens: true,
+              ),
+              MealMenuItem(ko: '된장찌개', allergens: null),
+              MealMenuItem(ko: '쌀밥', allergens: {}),
+            ],
+          ),
+        );
+
+        expect(find.byIcon(Icons.warning_amber_rounded), findsNWidgets(2));
+        expect(find.byIcon(Icons.help_outline), findsOneWidget);
+        expect(find.bySemanticsLabel('황태해장국, $dishWarning'), findsOneWidget);
+        expect(find.bySemanticsLabel('망고주스, $sectionWarning'), findsOneWidget);
+        expect(find.bySemanticsLabel('된장찌개, $unavailable'), findsOneWidget);
+
+        await tester.tap(find.textContaining('황태해장국'));
+        await tester.pump();
+        expect(find.text(dishWarning), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.textContaining('망고주스'));
+        await tester.pump();
+        expect(find.text(sectionWarning), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.textContaining('된장찌개'));
+        await tester.pump();
+        expect(find.text(unavailable), findsOneWidget);
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+
+        await pumpAllergyCard(
+          tester,
+          selectedAllergens: const {1},
+          meal: const Meal(
+            isClosed: true,
+            sections: [
+              MealSection(
+                type: MealSectionType.regular,
+                menu: [
+                  MealMenuItem(ko: '휴무 안내', allergens: {1}),
+                  MealMenuItem(ko: '방학 중', allergens: null),
+                ],
+              ),
+            ],
+          ),
+        );
+        expect(find.byType(Tooltip), findsNothing);
+        expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
+        expect(find.byIcon(Icons.help_outline), findsNothing);
+      } finally {
+        semantics.dispose();
+      }
+    });
+
+    testWidgets('표시된 마지막 메뉴와 인라인 칼로리가 큰 글씨에서도 같은 줄에 정렬된다', (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        const scaleFactor = 2.0;
+        await pumpAllergyCard(
+          tester,
+          width: 240 * scaleFactor,
+          mediaQuery: const MediaQueryData(
+            textScaler: TextScaler.linear(scaleFactor),
+          ),
+          selectedAllergens: const {1},
+          meal: const Meal(
+            sections: [
+              MealSection(
+                type: MealSectionType.regular,
+                menu: [
+                  MealMenuItem(ko: '황태해장국', allergens: {1}),
+                ],
+                kcal: 700,
+              ),
+              MealSection(
+                type: MealSectionType.convenience,
+                menu: [MealMenuItem(ko: '삼각김밥', allergens: {})],
+                kcal: 300,
+              ),
+            ],
+          ),
+        );
+
+        final menuFinder = find.textContaining('황태해장국');
+        final menuRect = tester.getRect(menuFinder);
+        final kcalRect = tester.getRect(find.text('700 kcal'));
+        final menuParagraph = tester.renderObject<RenderParagraph>(menuFinder);
+        final kcalParagraph = tester.renderObject<RenderParagraph>(
+          find.text('700 kcal'),
+        );
+        final iconFinder = find.byIcon(Icons.warning_amber_rounded);
+        final renderedIconSize = tester.getRect(iconFinder).size;
+        expect(renderedIconSize.width, closeTo(28.0, 0.01));
+        expect(renderedIconSize.height, closeTo(28.0, 0.01));
+        final iconChildSize = tester
+            .getRect(
+              find
+                  .ancestor(of: iconFinder, matching: find.byType(Padding))
+                  .first,
+            )
+            .size;
+        final menuPainter =
+            TextPainter(
+                text: menuParagraph.text,
+                textDirection: menuParagraph.textDirection,
+                textScaler: menuParagraph.textScaler,
+                locale: menuParagraph.locale,
+                textHeightBehavior: menuParagraph.textHeightBehavior,
+                strutStyle: menuParagraph.strutStyle,
+              )
+              ..setPlaceholderDimensions([
+                PlaceholderDimensions(
+                  size: iconChildSize,
+                  alignment: PlaceholderAlignment.middle,
+                ),
+              ])
+              ..layout(
+                minWidth: menuParagraph.size.width,
+                maxWidth: menuParagraph.size.width,
+              );
+        final kcalPainter =
+            TextPainter(
+              text: kcalParagraph.text,
+              textDirection: kcalParagraph.textDirection,
+              textScaler: kcalParagraph.textScaler,
+              locale: kcalParagraph.locale,
+              textHeightBehavior: kcalParagraph.textHeightBehavior,
+              strutStyle: kcalParagraph.strutStyle,
+            )..layout(
+              minWidth: kcalParagraph.size.width,
+              maxWidth: kcalParagraph.size.width,
+            );
+        try {
+          expect(kcalRect.right, closeTo(menuRect.right, 0.01));
+          expect(
+            kcalRect.top + kcalPainter.computeLineMetrics().single.baseline,
+            closeTo(
+              menuRect.top + menuPainter.computeLineMetrics().last.baseline,
+              0.01,
+            ),
+          );
+          final l10n = lookupAppLocalizations(const Locale('ko'));
+          expect(
+            find.bySemanticsLabel(
+              '황태해장국, ${l10n.allergenWarningLabel(l10n.allergenEgg)}, 700 kcal',
+            ),
+            findsOneWidget,
+          );
+        } finally {
+          menuPainter.dispose();
+          kcalPainter.dispose();
+        }
+      } finally {
+        semantics.dispose();
+      }
+    });
+
+    testWidgets('표시된 메뉴 행을 길게 눌러도 카드 공유가 한 번 호출된다', (tester) async {
+      var shareCount = 0;
+      await pumpAllergyCard(
+        tester,
+        selectedAllergens: const {1},
+        meal: Meal.regular(
+          menu: const [
+            MealMenuItem(ko: '황태해장국', allergens: {1}),
+          ],
+        ),
+        onLongPress: (_) => shareCount++,
+      );
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.textContaining('황태해장국')),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(shareCount, 1);
+
+      await tester.pumpAndSettle();
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+  });
 }

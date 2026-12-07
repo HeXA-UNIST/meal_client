@@ -45,12 +45,10 @@ class SettingsPage extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.only(top: _settingsPageTopPadding),
           children: [
+            _SectionHeader(l10n.allergyWarning),
+            _AllergyTile(),
+            const _SectionDivider(),
             if (!kIsWeb) ...[
-              if (kDebugMode) ...[
-                _SectionHeader(l10n.allergyWarning),
-                _AllergyTile(),
-                const _SectionDivider(),
-              ],
               _SectionHeader(l10n.mealNotifications),
               _MealNotificationTile(),
               const _SectionDivider(),

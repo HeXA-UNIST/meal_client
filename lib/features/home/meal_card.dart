@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:meal_client/domain/meal.dart';
+import 'package:meal_client/features/settings/allergy/allergen_names.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
 
 // Pretendard w700에서 가장 넓은 숫자('0')와 실사용 최대 자릿수 기준 최악의 경우 문자열.
@@ -20,6 +21,25 @@ const _metadataHorizontalPadding = 16.0;
 const _metadataIconSize = 13.0;
 const _metadataIconGap = 3.0;
 const _metadataKcalGap = 3.0;
+const _allergenIconGap = 4.0;
+const _allergenTooltipEdgeGap = 10.0;
+const _allergenTooltipHorizontalOffset = 8.5;
+
+// 기본 Tooltip은 대상 위젯의 중앙을 기준으로 삼기 때문에,
+// - 세로: 대상 높이의 절반을 더해 줄 수와 무관하게 경계 기준 10dp를 유지한다.
+// - 가로: 앞쪽 아이콘+간격 및 인라인 칼로리 행 여백을 보정해 메뉴 글자 영역 중앙에 맞춘다.
+Offset _allergenTooltipPosition(
+  TooltipPositionContext context, {
+  double horizontalOffset = 0.0,
+}) {
+  return positionDependentBox(
+    size: context.overlaySize,
+    childSize: context.tooltipSize,
+    target: context.target.translate(horizontalOffset, 0),
+    verticalOffset: context.targetSize.height / 2 + _allergenTooltipEdgeGap,
+    preferBelow: context.preferBelow,
+  );
+}
 
 Color _metadataColor(ThemeData theme) {
   // APCA: 라이트 #5E6B61/#FAFAFA = Lc 75.00,
@@ -45,6 +65,81 @@ Color _sectionTitleColor(ThemeData theme) {
   return theme.brightness == Brightness.light
       ? const Color(0xFF506D59)
       : const Color(0xFFBBD4BE);
+}
+
+Color _allergenWarningColor(ThemeData theme) => theme.colorScheme.error;
+
+enum _AllergenMarkKind { warning, unknown }
+
+typedef _AllergenMark = ({_AllergenMarkKind kind, String detail});
+
+// 선택한 알레르기가 없거나 휴무 문구이면 표시하지 않는다.
+_AllergenMark? _allergenMarkFor(
+  MealMenuItem item, {
+  required bool isClosed,
+  required Set<int> selected,
+  required AppLocalizations l10n,
+}) {
+  if (isClosed || selected.isEmpty) return null;
+  final allergens = item.allergens;
+  if (allergens == null) {
+    return (
+      kind: _AllergenMarkKind.unknown,
+      detail: l10n.allergenInfoUnavailable,
+    );
+  }
+  final matched = allergens.intersection(selected);
+  if (matched.isEmpty) return null;
+  final names = allergenNames(l10n, matched, short: true);
+  return (
+    kind: _AllergenMarkKind.warning,
+    detail: item.isSectionAllergens
+        ? l10n.allergenSectionWarningLabel(names)
+        : l10n.allergenWarningLabel(names),
+  );
+}
+
+// MaterialIcons 글리프의 베이스라인은 Pretendard 한글 시각적 중심보다 높아
+// 단순 텍스트 글리프로 넣으면 위쪽으로 어긋난다. WidgetSpan의 middle 정렬을
+// 사용하고, _MenuWithKcal의 TextPainter에는 같은 PlaceholderDimensions를 넘긴다.
+// 기본 메뉴 스타일은 바깥 Text.rich / TextPainter가 소유하도록 루트에는
+// 스타일을 두지 않는다. 자식에 w500 등이 들어가면 boldText 설정이 덮인다.
+TextSpan _menuSpan(
+  String text,
+  _AllergenMark? mark,
+  ThemeData theme, {
+  required double iconSize,
+  required double iconGap,
+}) {
+  if (mark == null) return TextSpan(text: text);
+  final isWarning = mark.kind == _AllergenMarkKind.warning;
+  final icon = isWarning ? Icons.warning_amber_rounded : Icons.help_outline;
+  final iconColor = isWarning
+      ? _allergenWarningColor(theme)
+      : theme.colorScheme.onSurfaceVariant;
+  return TextSpan(
+    children: [
+      WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(end: iconGap),
+          child: Icon(
+            icon,
+            size: iconSize,
+            color: iconColor,
+            applyTextScaling: false,
+          ),
+        ),
+      ),
+      // 아이콘과 메뉴 첫 단어가 다른 줄로 갈라지지 않게 줄바꿈 방지 문자(WJ)를 둔다.
+      TextSpan(
+        text: '\u2060$text',
+        style: isWarning
+            ? TextStyle(color: _allergenWarningColor(theme))
+            : null,
+      ),
+    ],
+  );
 }
 
 // 시스템 글자 크기 설정까지 반영한 실제 렌더링 폭을 얻는다. 고정된 글자 수나
@@ -231,16 +326,24 @@ class MealCardMetadataScaleScope extends InheritedWidget {
 // 메뉴는 전체 폭을 사용하고, 칼로리는 마지막 시각적 줄의 남는 공간에 배치한다.
 class _MenuWithKcal extends StatelessWidget {
   const _MenuWithKcal({
-    required this.menu,
+    required this.menuSpan,
+    required this.semanticsMenuLabel,
     required this.kcal,
     required this.menuStyle,
     required this.kcalStyle,
+    this.placeholderDimensions,
+    this.tooltipMessage,
+    this.tooltipHorizontalOffset = 0.0,
   });
 
-  final String menu;
+  final InlineSpan menuSpan;
+  final String semanticsMenuLabel;
   final String kcal;
   final TextStyle menuStyle;
   final TextStyle kcalStyle;
+  final List<PlaceholderDimensions>? placeholderDimensions;
+  final String? tooltipMessage;
+  final double tooltipHorizontalOffset;
 
   @override
   Widget build(BuildContext context) {
@@ -262,8 +365,8 @@ class _MenuWithKcal extends StatelessWidget {
         final heightBehavior =
             defaults.textHeightBehavior ??
             DefaultTextHeightBehavior.maybeOf(context);
-        final menuText = Text(
-          menu,
+        final menuText = Text.rich(
+          menuSpan,
           style: effectiveMenuStyle,
           textAlign: TextAlign.start,
           textWidthBasis: TextWidthBasis.parent,
@@ -287,9 +390,10 @@ class _MenuWithKcal extends StatelessWidget {
           ],
         );
         Widget content = nextLine;
+        double? menuMaxLineWidth;
         if (width.isFinite && width > 0) {
           final menuPainter = TextPainter(
-            text: TextSpan(text: menu, style: effectiveMenuStyle),
+            text: TextSpan(style: effectiveMenuStyle, children: [menuSpan]),
             textDirection: direction,
             locale: locale,
             textScaler: textScaler,
@@ -304,10 +408,22 @@ class _MenuWithKcal extends StatelessWidget {
             textHeightBehavior: heightBehavior,
           );
           try {
+            if (placeholderDimensions != null) {
+              menuPainter.setPlaceholderDimensions(placeholderDimensions);
+            }
             menuPainter.layout(minWidth: width, maxWidth: width);
             kcalPainter.layout();
             final lines = menuPainter.computeLineMetrics();
             final kcalLines = kcalPainter.computeLineMetrics();
+            if (lines.isNotEmpty) {
+              var maxLineWidth = 0.0;
+              for (final line in lines) {
+                if (line.width > maxLineWidth) {
+                  maxLineWidth = line.width;
+                }
+              }
+              menuMaxLineWidth = maxLineWidth;
+            }
             if (lines.isNotEmpty && kcalLines.isNotEmpty) {
               final lastLine = lines.last;
               final kcalTop = lastLine.baseline - kcalLines.single.baseline;
@@ -337,11 +453,29 @@ class _MenuWithKcal extends StatelessWidget {
           }
         }
         // 배치 분기와 무관하게 메뉴 다음에 칼로리를 한 번만 읽도록 한다.
-        return Semantics(
+        Widget result = Semantics(
           container: true,
-          label: '$menu, $kcal',
+          label: '$semanticsMenuLabel, $kcal',
           child: ExcludeSemantics(child: content),
         );
+        if (tooltipMessage != null) {
+          // 전체 폭(width)의 중앙 기준을 실제 메뉴 최대 줄 폭 중앙 + 아이콘 보정치로 옮긴다.
+          final effectiveHorizontalOffset = menuMaxLineWidth == null
+              ? 0.0
+              : (menuMaxLineWidth / 2 + tooltipHorizontalOffset) - width / 2;
+          result = Tooltip(
+            message: tooltipMessage,
+            preferBelow: false,
+            positionDelegate: (context) => _allergenTooltipPosition(
+              context,
+              horizontalOffset: effectiveHorizontalOffset,
+            ),
+            triggerMode: TooltipTriggerMode.tap,
+            excludeFromSemantics: true,
+            child: result,
+          );
+        }
+        return result;
       },
     );
   }
@@ -427,6 +561,7 @@ class MealCard extends StatelessWidget {
     super.key,
     required this.title,
     required this.meal,
+    this.selectedAllergens = const <int>{},
     this.operatingTimeLabel,
     this.isOperating = false,
     this.onLongPress,
@@ -435,6 +570,7 @@ class MealCard extends StatelessWidget {
 
   final String title;
   final Meal meal;
+  final Set<int> selectedAllergens;
   final String? operatingTimeLabel;
   final bool isOperating;
   final ValueChanged<Rect>? onLongPress;
@@ -473,6 +609,23 @@ class MealCard extends StatelessWidget {
     final kcalStyle = _kcalTextStyle(theme);
     final lastSectionKcal = meal.sections.last.kcal;
     final kcalText = lastSectionKcal == null ? null : "$lastSectionKcal kcal";
+    final allergenIconSize = menuTextStyle.fontSize ?? 14.0;
+    final allergenScale = allergenIconSize == 0
+        ? 0.0
+        : MediaQuery.textScalerOf(context).scale(allergenIconSize) /
+              allergenIconSize;
+    final allergenLeadingWidth =
+        (allergenIconSize + _allergenIconGap) * allergenScale;
+    final tooltipHorizontalOffset =
+        _allergenTooltipHorizontalOffset * allergenScale;
+    // WidgetSpan.extractFromInlineSpan은 자식 위젯을 fontSize 기준 배율로
+    // 자동 확대하므로 자식에는 미스케일 크기를, TextPainter에는 스케일된 크기를 넘긴다.
+    late final allergenPlaceholderDimensions = [
+      PlaceholderDimensions(
+        size: Size(allergenLeadingWidth, allergenIconSize * allergenScale),
+        alignment: PlaceholderAlignment.middle,
+      ),
+    ];
 
     final menuWidgets = <Widget>[];
     for (
@@ -526,24 +679,67 @@ class MealCard extends StatelessWidget {
           menuWidgets.add(SizedBox(height: menuLineGap));
         }
         final menuItem = section.menu[menuIndex];
-        final menuText = Text(
-          menuItem.textFor(languageCode),
-          style: menuTextStyle,
+        final menuLabel = menuItem.textFor(languageCode);
+        final mark = _allergenMarkFor(
+          menuItem,
+          isClosed: meal.isClosed,
+          selected: selectedAllergens,
+          l10n: l10n,
         );
-        final isLastMenuItem = menuIndex == section.menu.length - 1;
-        menuWidgets.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: isLastMenuItem && inlineKcalText != null
-                ? _MenuWithKcal(
-                    menu: menuItem.textFor(languageCode),
-                    kcal: inlineKcalText,
-                    menuStyle: menuTextStyle,
-                    kcalStyle: kcalStyle,
-                  )
-                : menuText,
-          ),
+        final menuSpan = _menuSpan(
+          menuLabel,
+          mark,
+          theme,
+          iconSize: allergenIconSize,
+          iconGap: _allergenIconGap,
         );
+        final semanticsMenuLabel = mark == null
+            ? menuLabel
+            : '$menuLabel, ${mark.detail}';
+        final isInlineKcalRow =
+            menuIndex == section.menu.length - 1 && inlineKcalText != null;
+        Widget rowContent;
+        if (isInlineKcalRow) {
+          rowContent = _MenuWithKcal(
+            menuSpan: menuSpan,
+            semanticsMenuLabel: semanticsMenuLabel,
+            kcal: inlineKcalText,
+            menuStyle: menuTextStyle,
+            kcalStyle: kcalStyle,
+            placeholderDimensions: mark == null
+                ? null
+                : allergenPlaceholderDimensions,
+            tooltipMessage: mark?.detail,
+            tooltipHorizontalOffset: tooltipHorizontalOffset,
+          );
+        } else {
+          rowContent = Text.rich(menuSpan, style: menuTextStyle);
+          if (mark != null) {
+            rowContent = Semantics(
+              container: true,
+              label: semanticsMenuLabel,
+              child: ExcludeSemantics(child: rowContent),
+            );
+          }
+        }
+        Widget row = Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: rowContent,
+        );
+        if (!isInlineKcalRow && mark != null) {
+          row = Tooltip(
+            message: mark.detail,
+            preferBelow: false,
+            positionDelegate: (context) => _allergenTooltipPosition(
+              context,
+              horizontalOffset: tooltipHorizontalOffset,
+            ),
+            triggerMode: TooltipTriggerMode.tap,
+            excludeFromSemantics: true,
+            child: row,
+          );
+        }
+        menuWidgets.add(row);
       }
     }
 
