@@ -275,26 +275,24 @@ void main() {
   group('눈 효과', () {
     Widget buildScaffold({
       bool enabled = true,
-      bool disableAnimations = false,
+      Brightness brightness = Brightness.light,
     }) {
-      return MediaQuery(
-        data: MediaQueryData(disableAnimations: disableAnimations),
-        child: MaterialApp(
-          locale: const Locale('ko'),
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: SnowfallScene(
-            enabled: enabled,
-            child: WeekMenuScaffold(
-              mondayOfWeek: DateTime(2026, 12, 7),
-              initialDayOfWeek: DayOfWeek.mon,
-              initialMealOfDay: MealOfDay.breakfast,
-              mealFuture: Future.value(WeekMeal.empty()),
-              appInfo: Future.value(_emptyAppInfo()),
-            ),
+      return MaterialApp(
+        theme: ThemeData(brightness: brightness),
+        locale: const Locale('ko'),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: SnowfallScene(
+          enabled: enabled,
+          child: WeekMenuScaffold(
+            mondayOfWeek: DateTime(2026, 12, 7),
+            initialDayOfWeek: DayOfWeek.mon,
+            initialMealOfDay: MealOfDay.breakfast,
+            mealFuture: Future.value(WeekMeal.empty()),
+            appInfo: Future.value(_emptyAppInfo()),
           ),
         ),
       );
@@ -319,11 +317,30 @@ void main() {
       expect(find.text('점심'), findsOneWidget);
     });
 
-    testWidgets('동작 줄이기 설정에서는 애니메이션을 멈춰 화면이 정착한다', (tester) async {
-      await tester.pumpWidget(buildScaffold(disableAnimations: true));
-      // 눈 Ticker가 돌고 있으면 pumpAndSettle이 시간 초과로 실패한다.
-      await tester.pumpAndSettle();
-      expect(find.text('아침'), findsOneWidget);
+    testWidgets('OS 동작 줄이기 설정은 사용자가 고르지 않았을 때의 기본값만 끈다', (tester) async {
+      final results = <String, bool>{};
+      Widget probe(MediaQueryData data) => MediaQuery(
+        data: data,
+        child: Builder(
+          builder: (context) {
+            results['기본'] = resolveSnowfallPreference(context, null);
+            results['켬'] = resolveSnowfallPreference(context, true);
+            results['끔'] = resolveSnowfallPreference(context, false);
+            return const SizedBox();
+          },
+        ),
+      );
+
+      await tester.pumpWidget(probe(const MediaQueryData()));
+      expect(results, {'기본': true, '켬': true, '끔': false});
+
+      await tester.pumpWidget(
+        probe(const MediaQueryData(disableAnimations: true)),
+      );
+      expect(results, {'기본': false, '켬': true, '끔': false});
+
+      await tester.pumpWidget(probe(const MediaQueryData(reduceMotion: true)));
+      expect(results, {'기본': false, '켬': true, '끔': false});
     });
 
     testWidgets('눈 효과를 끄고 켜도 선택한 요일이 유지된다', (tester) async {
@@ -348,18 +365,27 @@ void main() {
       );
     });
 
-    testWidgets('라이트 테마에서 투명 AppBar도 상태 표시줄 아이콘을 어둡게 유지한다', (tester) async {
+    testWidgets('투명 AppBar도 테마 밝기에 맞는 상태 표시줄 아이콘 색을 유지한다', (tester) async {
+      Brightness? statusBarIconBrightness() => tester
+          .widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+            find
+                .descendant(
+                  of: find.byType(AppBar),
+                  matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+                )
+                .first,
+          )
+          .value
+          .statusBarIconBrightness;
+
       await tester.pumpWidget(buildScaffold());
       await tester.pump(const Duration(milliseconds: 500));
-      final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
-        find
-            .descendant(
-              of: find.byType(AppBar),
-              matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
-            )
-            .first,
-      );
-      expect(region.value.statusBarIconBrightness, Brightness.dark);
+      expect(statusBarIconBrightness(), Brightness.dark);
+
+      // 라이트·다크 테마의 AppBarTheme이 같은 인스턴스여도 다시 계산해야 한다.
+      await tester.pumpWidget(buildScaffold(brightness: Brightness.dark));
+      await tester.pump(const Duration(seconds: 1));
+      expect(statusBarIconBrightness(), Brightness.light);
     });
   });
 }

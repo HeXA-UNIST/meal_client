@@ -51,7 +51,7 @@ class StorageKeys {
   static const widgetMealOfDay = 'settings_widget_meal_of_day';
   static const themeMode = 'settings_theme_mode';
 
-  /// 홈 화면 눈 효과 사용 여부. 키가 없으면 켜짐(기본값).
+  /// 홈 화면 눈 효과 사용 여부. 키가 없으면 OS 접근성 설정에 따른 기본값을 쓴다.
   static const snowfallEnabled = 'settings_snowfall_enabled';
 }
 

@@ -484,12 +484,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final kstNow = MealTimeConfig.toKst(_now());
-    // 설정 Provider가 없는 환경(일부 테스트)에서는 기본값인 켜짐으로 본다.
-    final snowfallPreferred = context.select<BapuSettings?, bool>(
-      (settings) => settings?.snowfallEnabled ?? true,
+    // 설정 Provider가 없는 환경(일부 테스트)에서는 고르지 않은 것으로 본다.
+    final snowfallPreference = context.select<BapuSettings?, bool?>(
+      (settings) => settings?.snowfallEnabled,
     );
     return SnowfallScene(
-      enabled: shouldShowSnowfall(kstNow, userEnabled: snowfallPreferred),
+      enabled: shouldShowSnowfall(
+        kstNow,
+        userEnabled: resolveSnowfallPreference(context, snowfallPreference),
+      ),
       child: WeekMenuScaffold(
         key: ValueKey(_mondayOfWeek),
         mondayOfWeek: _mondayOfWeek,

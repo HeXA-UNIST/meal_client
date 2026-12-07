@@ -162,10 +162,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get snowfallEffect => 'Snowfall Effect';
 
   @override
-  String get snowfallEffectDescription =>
-      'Snow falls on the home screen in December.';
-
-  @override
   String get mealNotifications => 'Meal Notifications';
 
   @override

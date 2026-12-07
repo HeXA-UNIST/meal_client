@@ -11,9 +11,24 @@ import 'package:material_ui/material_ui.dart';
 /// 내리지 않고, 설정 화면의 눈 효과 스위치도 숨는다.
 const snowfallFeatureEnabled = true;
 
-/// 한국 시간 기준 12월이고 사용자가 눈 효과를 켜 두었으면 홈 화면에 눈을 내린다.
+/// 한국 시간 기준 눈이 내리는 기간(12월~1월)인지. 기간 밖에서는 눈이 내리지 않고
+/// 설정 화면의 눈 효과 스위치도 숨는다.
+bool isSnowfallSeason(DateTime kstNow) =>
+    snowfallFeatureEnabled &&
+    (kstNow.month == DateTime.december || kstNow.month == DateTime.january);
+
+/// 눈이 내리는 기간이고 사용자가 눈 효과를 켜 두었으면 홈 화면에 눈을 내린다.
 bool shouldShowSnowfall(DateTime kstNow, {required bool userEnabled}) =>
-    snowfallFeatureEnabled && userEnabled && kstNow.month == DateTime.december;
+    userEnabled && isSnowfallSeason(kstNow);
+
+/// 사용자가 고른 눈 효과 설정([preference])을 반영한 실제 사용 여부.
+///
+/// 아직 고르지 않았으면(null) OS의 애니메이션 삭제(Android)나 동작 줄이기(iOS)가
+/// 켜져 있을 때 꺼짐, 아니면 켜짐을 기본값으로 쓴다.
+bool resolveSnowfallPreference(BuildContext context, bool? preference) =>
+    preference ??
+    !(MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.reduceMotionOf(context));
 
 // 카드처럼 불투명한 요소 위에 덧그리는 눈의 불투명도 배율.
 const _overlayOpacity = 0.4;
@@ -48,17 +63,17 @@ class _SnowfallSceneState extends State<SnowfallScene>
 
   // 투명 배경 테마는 원본 테마가 바뀔 때만 다시 만든다.
   ThemeData? _sourceTheme;
-  late ThemeData _sceneTheme;
   AppBarThemeData? _sourceAppBarTheme;
-  late AppBarThemeData _sceneAppBarTheme;
+  ThemeData? _sceneTheme;
+  AppBarThemeData? _sceneAppBarTheme;
 
   void _onTick(Duration elapsed) {
     _field.advance(elapsed.inMicroseconds / Duration.microsecondsPerSecond);
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void initState() {
+    super.initState();
     _syncActive();
   }
 
@@ -68,9 +83,8 @@ class _SnowfallSceneState extends State<SnowfallScene>
     _syncActive();
   }
 
-  // OS의 동작 줄이기 설정이 켜져 있으면 Ticker를 멈추고 그리지 않는다.
   void _syncActive() {
-    final active = widget.enabled && !MediaQuery.disableAnimationsOf(context);
+    final active = widget.enabled;
     _field.active = active;
     if (active && !_ticker.isActive) {
       _ticker.start();
@@ -93,13 +107,15 @@ class _SnowfallSceneState extends State<SnowfallScene>
     final color = theme.brightness == Brightness.light
         ? _lightSnowColor
         : _darkSnowColor;
-    final enabled = widget.enabled;
-    if (!identical(theme, _sourceTheme)) {
+    // 눈을 그리지 않을 때는 원래 테마를 그대로 쓴다.
+    final active = _field.active;
+    if (active &&
+        (!identical(theme, _sourceTheme) ||
+            !identical(appBarTheme, _sourceAppBarTheme))) {
+      // 상태 표시줄 스타일은 두 테마 모두에 의존하므로 함께 다시 만든다.
       _sourceTheme = theme;
-      _sceneTheme = theme.copyWith(scaffoldBackgroundColor: Colors.transparent);
-    }
-    if (!identical(appBarTheme, _sourceAppBarTheme)) {
       _sourceAppBarTheme = appBarTheme;
+      _sceneTheme = theme.copyWith(scaffoldBackgroundColor: Colors.transparent);
       _sceneAppBarTheme = appBarTheme.copyWith(
         backgroundColor: Colors.transparent,
         // AppBar는 상태 표시줄 아이콘 색을 배경색 밝기로 정하는데, 투명색은 검정으로
@@ -125,9 +141,9 @@ class _SnowfallSceneState extends State<SnowfallScene>
                 child: _SnowLayer(field: _field, color: color, opacity: 1),
               ),
               Theme(
-                data: enabled ? _sceneTheme : theme,
+                data: active ? _sceneTheme! : theme,
                 child: AppBarTheme(
-                  data: enabled ? _sceneAppBarTheme : appBarTheme,
+                  data: active ? _sceneAppBarTheme! : appBarTheme,
                   child: widget.child,
                 ),
               ),
@@ -364,6 +380,12 @@ class _SnowField extends ChangeNotifier {
   set active(bool value) {
     if (_active == value) return;
     _active = value;
+    if (!value) {
+      // 다시 켜질 때 Ticker가 0초부터 새로 시작하므로, 첫 틱 전에 이전 위치가
+      // 한 프레임 그려지지 않게 비운다.
+      _count = 0;
+      _size = Size.zero;
+    }
     notifyListeners();
   }
 
@@ -413,7 +435,8 @@ class _SnowField extends ChangeNotifier {
         }
         _xs[i] = _xAt(flake, landedAt, _windOffset(landedAt), width, wrapWidth);
         _ys[i] = floor;
-        _melts[i] = math.max((position - fallSpan) / meltSpan, 1e-6);
+        // 부동소수점 오차로 position이 span과 같아져도 1을 넘지 않게 한다.
+        _melts[i] = ((position - fallSpan) / meltSpan).clamp(1e-6, 1.0);
       }
     }
     notifyListeners();

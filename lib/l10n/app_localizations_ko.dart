@@ -161,9 +161,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String get snowfallEffect => '눈 내리는 효과';
 
   @override
-  String get snowfallEffectDescription => '12월에 홈 화면에 눈이 내려요.';
-
-  @override
   String get mealNotifications => '식단 알림';
 
   @override

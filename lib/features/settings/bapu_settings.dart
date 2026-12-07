@@ -53,7 +53,7 @@ class BapuSettings extends ChangeNotifier {
   AllergySettings _allergy;
   NotificationSettings _notification;
   ThemeMode _themeMode;
-  bool _snowfallEnabled;
+  bool? _snowfallEnabled;
   Locale _locale;
   final NotificationScheduleCoordinator _notificationScheduleCoordinator;
   final Future<bool> Function() _requestNotificationPermission;
@@ -78,7 +78,10 @@ class BapuSettings extends ChangeNotifier {
   AllergySettings get allergy => _allergy;
   NotificationSettings get notification => _notification;
   ThemeMode get themeMode => _themeMode;
-  bool get snowfallEnabled => _snowfallEnabled;
+
+  /// 사용자가 고른 눈 효과 사용 여부. 고르지 않았으면 null이며, 실제 기본값은
+  /// OS 접근성 설정에 따라 정한다(`resolveSnowfallPreference`).
+  bool? get snowfallEnabled => _snowfallEnabled;
   Locale get locale => _locale;
   MealNotificationAuthorizationStatus? get notificationAuthorizationStatus =>
       _notificationAuthorizationStatus;
@@ -183,7 +186,7 @@ class BapuSettings extends ChangeNotifier {
        _allergy = _loadAllergy(_prefs),
        _notification = loadNotificationSettings(_prefs),
        _themeMode = _loadThemeMode(_prefs),
-       _snowfallEnabled = _prefs.getBool(StorageKeys.snowfallEnabled) ?? true,
+       _snowfallEnabled = _prefs.getBool(StorageKeys.snowfallEnabled),
        _locale = initialLocale ?? loadAppLocale(_prefs) {
     // 기존 설치에서 저장한 화면 모드도 첫 실행 때 위젯에 전달한다.
     unawaited(_syncThemeMode(_themeMode, persist: false));
@@ -834,12 +837,16 @@ class BapuSettings extends ChangeNotifier {
 
   // --- 눈 효과 ---
 
-  Future<void> setSnowfallEnabled(bool enabled) async {
+  /// null을 넘기면 선택을 지워 기본값으로 돌아간다.
+  Future<void> setSnowfallEnabled(bool? enabled) async {
     if (_snowfallEnabled == enabled) return;
     _snowfallEnabled = enabled;
     notifyListeners();
     try {
-      if (!await _prefs.setBool(StorageKeys.snowfallEnabled, enabled)) {
+      final written = enabled == null
+          ? await _prefs.remove(StorageKeys.snowfallEnabled)
+          : await _prefs.setBool(StorageKeys.snowfallEnabled, enabled);
+      if (!written) {
         throw StateError('Snowfall preference write failed');
       }
     } catch (error, stackTrace) {
@@ -855,7 +862,7 @@ class BapuSettings extends ChangeNotifier {
     _allergy = _allergy.reset();
     unawaited(_prefs.setStringList(StorageKeys.allergenIds, []));
     unawaited(setThemeMode(ThemeMode.system));
-    unawaited(setSnowfallEnabled(true));
+    unawaited(setSnowfallEnabled(null));
     unawaited(
       _enqueueNotificationMutation(() async {
         final previousAuthorizationStatus = _notificationAuthorizationStatus;

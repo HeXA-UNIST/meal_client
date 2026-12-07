@@ -1,9 +1,11 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoSwitch;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:meal_client/core/constants.dart';
 import 'package:meal_client/features/home/snowfall.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
 
@@ -58,7 +60,8 @@ class SettingsPage extends StatelessWidget {
             const _SectionDivider(),
             _SectionHeader(l10n.themeMode),
             _ThemeTile(),
-            if (snowfallFeatureEnabled) _SnowfallTile(),
+            if (isSnowfallSeason(MealTimeConfig.toKst(DateTime.now())))
+              _SnowfallTile(),
             const _SectionDivider(),
             _SectionHeader(l10n.about),
             _ExternalLinkTile(
@@ -251,15 +254,30 @@ class _SnowfallTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final enabled = context.select<BapuSettings, bool>(
-      (settings) => settings.snowfallEnabled,
+    final enabled = resolveSnowfallPreference(
+      context,
+      context.select<BapuSettings, bool?>(
+        (settings) => settings.snowfallEnabled,
+      ),
     );
-    return SwitchListTile(
+    void toggle(bool value) =>
+        context.read<BapuSettings>().setSnowfallEnabled(value);
+    final activeTrackColor = Theme.of(context).colorScheme.primary;
+    // 알림 설정 화면의 스위치처럼 iOS 앱에서는 Cupertino 스위치를 쓴다.
+    return ListTile(
       title: Text(l10n.snowfallEffect),
-      subtitle: Text(l10n.snowfallEffectDescription),
-      value: enabled,
-      onChanged: (value) =>
-          context.read<BapuSettings>().setSnowfallEnabled(value),
+      trailing: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+          ? CupertinoSwitch(
+              value: enabled,
+              onChanged: toggle,
+              activeTrackColor: activeTrackColor,
+            )
+          : Switch(
+              value: enabled,
+              onChanged: toggle,
+              activeTrackColor: activeTrackColor,
+            ),
+      onTap: () => toggle(!enabled),
     );
   }
 }
