@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:meal_client/features/home/snowfall.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
 
 import 'bapu_settings.dart';
@@ -57,6 +58,7 @@ class SettingsPage extends StatelessWidget {
             const _SectionDivider(),
             _SectionHeader(l10n.themeMode),
             _ThemeTile(),
+            if (snowfallFeatureEnabled) _SnowfallTile(),
             const _SectionDivider(),
             _SectionHeader(l10n.about),
             _ExternalLinkTile(
@@ -241,6 +243,23 @@ class _ThemeTile extends StatelessWidget {
         onSelectionChanged: (v) =>
             context.read<BapuSettings>().setThemeMode(v.first),
       ),
+    );
+  }
+}
+
+class _SnowfallTile extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final enabled = context.select<BapuSettings, bool>(
+      (settings) => settings.snowfallEnabled,
+    );
+    return SwitchListTile(
+      title: Text(l10n.snowfallEffect),
+      subtitle: Text(l10n.snowfallEffectDescription),
+      value: enabled,
+      onChanged: (value) =>
+          context.read<BapuSettings>().setSnowfallEnabled(value),
     );
   }
 }

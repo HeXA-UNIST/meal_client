@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_client/domain/meal.dart';
 import 'package:meal_client/features/home/home_app_bar.dart';
+import 'package:meal_client/features/home/snowfall.dart';
 import 'package:meal_client/features/home/week_menu_scaffold.dart';
 import 'package:meal_client/features/info/app_info.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
@@ -268,5 +270,96 @@ void main() {
       isFalse,
     );
     expect(notifications.last, isFalse);
+  });
+
+  group('눈 효과', () {
+    Widget buildScaffold({
+      bool enabled = true,
+      bool disableAnimations = false,
+    }) {
+      return MediaQuery(
+        data: MediaQueryData(disableAnimations: disableAnimations),
+        child: MaterialApp(
+          locale: const Locale('ko'),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SnowfallScene(
+            enabled: enabled,
+            child: WeekMenuScaffold(
+              mondayOfWeek: DateTime(2026, 12, 7),
+              initialDayOfWeek: DayOfWeek.mon,
+              initialMealOfDay: MealOfDay.breakfast,
+              mealFuture: Future.value(WeekMeal.empty()),
+              appInfo: Future.value(_emptyAppInfo()),
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('눈 레이어가 요일 탭 터치를 가로채지 않는다', (tester) async {
+      await tester.pumpWidget(buildScaffold());
+      await tester.pump(const Duration(milliseconds: 500));
+
+      await tester.tap(find.text('화'));
+      await tester.pump(const Duration(seconds: 1));
+      final tabBar = tester.widget<TabBar>(find.byType(TabBar));
+      expect(tabBar.controller!.index, DayOfWeek.tue.index);
+    });
+
+    testWidgets('눈 레이어가 끼니 버튼 터치를 가로채지 않는다', (tester) async {
+      await tester.pumpWidget(buildScaffold());
+      await tester.pump(const Duration(milliseconds: 500));
+
+      await tester.tap(find.text('아침'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('점심'), findsOneWidget);
+    });
+
+    testWidgets('동작 줄이기 설정에서는 애니메이션을 멈춰 화면이 정착한다', (tester) async {
+      await tester.pumpWidget(buildScaffold(disableAnimations: true));
+      // 눈 Ticker가 돌고 있으면 pumpAndSettle이 시간 초과로 실패한다.
+      await tester.pumpAndSettle();
+      expect(find.text('아침'), findsOneWidget);
+    });
+
+    testWidgets('눈 효과를 끄고 켜도 선택한 요일이 유지된다', (tester) async {
+      await tester.pumpWidget(buildScaffold());
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('화'));
+      await tester.pump(const Duration(seconds: 1));
+
+      await tester.pumpWidget(buildScaffold(enabled: false));
+      // 꺼진 상태에서는 Ticker가 멈춰 화면이 정착한다.
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TabBar>(find.byType(TabBar)).controller!.index,
+        DayOfWeek.tue.index,
+      );
+
+      await tester.pumpWidget(buildScaffold());
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        tester.widget<TabBar>(find.byType(TabBar)).controller!.index,
+        DayOfWeek.tue.index,
+      );
+    });
+
+    testWidgets('라이트 테마에서 투명 AppBar도 상태 표시줄 아이콘을 어둡게 유지한다', (tester) async {
+      await tester.pumpWidget(buildScaffold());
+      await tester.pump(const Duration(milliseconds: 500));
+      final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+        find
+            .descendant(
+              of: find.byType(AppBar),
+              matching: find.byType(AnnotatedRegion<SystemUiOverlayStyle>),
+            )
+            .first,
+      );
+      expect(region.value.statusBarIconBrightness, Brightness.dark);
+    });
   });
 }

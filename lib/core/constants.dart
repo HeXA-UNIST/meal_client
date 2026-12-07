@@ -50,6 +50,9 @@ class StorageKeys {
   static const widgetCafeteria = 'settings_widget_cafeteria';
   static const widgetMealOfDay = 'settings_widget_meal_of_day';
   static const themeMode = 'settings_theme_mode';
+
+  /// 홈 화면 눈 효과 사용 여부. 키가 없으면 켜짐(기본값).
+  static const snowfallEnabled = 'settings_snowfall_enabled';
 }
 
 /// 식사 시간 기준 (KST 기준)

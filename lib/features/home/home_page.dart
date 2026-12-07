@@ -18,6 +18,7 @@ import 'package:meal_client/features/settings/bapu_settings.dart';
 
 import 'home_drawer.dart';
 import 'next_week_preview_page.dart';
+import 'snowfall.dart';
 import 'week_menu_scaffold.dart';
 
 class HomePage extends StatefulWidget {
@@ -482,21 +483,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return WeekMenuScaffold(
-      key: ValueKey(_mondayOfWeek),
-      mondayOfWeek: _mondayOfWeek,
-      initialDayOfWeek: _initialDayOfWeek,
-      today: DayOfWeek.values[MealTimeConfig.toKst(_now()).weekday - 1],
-      currentKstDateTime: MealTimeConfig.toKst(_now()),
-      initialMealOfDay: _initialMealOfDay,
-      cachedMealFuture: cachedMeal,
-      mealFuture: downloadedMeal,
-      appInfo: appInfo,
-      drawer: HomePageDrawer(
-        infoFuture: appInfo,
+    final kstNow = MealTimeConfig.toKst(_now());
+    // 설정 Provider가 없는 환경(일부 테스트)에서는 기본값인 켜짐으로 본다.
+    final snowfallPreferred = context.select<BapuSettings?, bool>(
+      (settings) => settings?.snowfallEnabled ?? true,
+    );
+    return SnowfallScene(
+      enabled: shouldShowSnowfall(kstNow, userEnabled: snowfallPreferred),
+      child: WeekMenuScaffold(
+        key: ValueKey(_mondayOfWeek),
+        mondayOfWeek: _mondayOfWeek,
+        initialDayOfWeek: _initialDayOfWeek,
+        today: DayOfWeek.values[kstNow.weekday - 1],
+        currentKstDateTime: kstNow,
+        initialMealOfDay: _initialMealOfDay,
+        cachedMealFuture: cachedMeal,
+        mealFuture: downloadedMeal,
+        appInfo: appInfo,
+        drawer: HomePageDrawer(
+          infoFuture: appInfo,
+          onNextWeekRequested: _openNextWeek,
+        ),
         onNextWeekRequested: _openNextWeek,
       ),
-      onNextWeekRequested: _openNextWeek,
     );
   }
 

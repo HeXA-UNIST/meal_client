@@ -53,6 +53,7 @@ class BapuSettings extends ChangeNotifier {
   AllergySettings _allergy;
   NotificationSettings _notification;
   ThemeMode _themeMode;
+  bool _snowfallEnabled;
   Locale _locale;
   final NotificationScheduleCoordinator _notificationScheduleCoordinator;
   final Future<bool> Function() _requestNotificationPermission;
@@ -77,6 +78,7 @@ class BapuSettings extends ChangeNotifier {
   AllergySettings get allergy => _allergy;
   NotificationSettings get notification => _notification;
   ThemeMode get themeMode => _themeMode;
+  bool get snowfallEnabled => _snowfallEnabled;
   Locale get locale => _locale;
   MealNotificationAuthorizationStatus? get notificationAuthorizationStatus =>
       _notificationAuthorizationStatus;
@@ -181,6 +183,7 @@ class BapuSettings extends ChangeNotifier {
        _allergy = _loadAllergy(_prefs),
        _notification = loadNotificationSettings(_prefs),
        _themeMode = _loadThemeMode(_prefs),
+       _snowfallEnabled = _prefs.getBool(StorageKeys.snowfallEnabled) ?? true,
        _locale = initialLocale ?? loadAppLocale(_prefs) {
     // 기존 설치에서 저장한 화면 모드도 첫 실행 때 위젯에 전달한다.
     unawaited(_syncThemeMode(_themeMode, persist: false));
@@ -829,12 +832,30 @@ class BapuSettings extends ChangeNotifier {
     return _themeMutationQueue;
   }
 
+  // --- 눈 효과 ---
+
+  Future<void> setSnowfallEnabled(bool enabled) async {
+    if (_snowfallEnabled == enabled) return;
+    _snowfallEnabled = enabled;
+    notifyListeners();
+    try {
+      if (!await _prefs.setBool(StorageKeys.snowfallEnabled, enabled)) {
+        throw StateError('Snowfall preference write failed');
+      }
+    } catch (error, stackTrace) {
+      // 저장에 실패해도 이번 실행 동안은 선택한 값을 유지한다.
+      debugPrint('[BapU] snowfall preference write failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+  }
+
   // --- 전체 초기화 ---
 
   void resetAll() {
     _allergy = _allergy.reset();
     unawaited(_prefs.setStringList(StorageKeys.allergenIds, []));
     unawaited(setThemeMode(ThemeMode.system));
+    unawaited(setSnowfallEnabled(true));
     unawaited(
       _enqueueNotificationMutation(() async {
         final previousAuthorizationStatus = _notificationAuthorizationStatus;

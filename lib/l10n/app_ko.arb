@@ -59,6 +59,8 @@
   "themeModeSystem": "시스템",
   "themeModeLight": "라이트",
   "themeModeDark": "다크",
+  "snowfallEffect": "눈 내리는 효과",
+  "snowfallEffectDescription": "12월에 홈 화면에 눈이 내려요.",
   "mealNotifications": "식단 알림",
   "notificationSettings": "알림 설정",
   "notificationDescription": "선택한 식당과 시간에 맞춰 푸시 알림을 보내드려요.",

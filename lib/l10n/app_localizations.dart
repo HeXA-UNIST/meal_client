@@ -383,6 +383,18 @@ abstract class AppLocalizations {
   /// **'다크'**
   String get themeModeDark;
 
+  /// No description provided for @snowfallEffect.
+  ///
+  /// In ko, this message translates to:
+  /// **'눈 내리는 효과'**
+  String get snowfallEffect;
+
+  /// No description provided for @snowfallEffectDescription.
+  ///
+  /// In ko, this message translates to:
+  /// **'12월에 홈 화면에 눈이 내려요.'**
+  String get snowfallEffectDescription;
+
   /// No description provided for @mealNotifications.
   ///
   /// In ko, this message translates to:

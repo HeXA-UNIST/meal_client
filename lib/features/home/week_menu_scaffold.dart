@@ -8,6 +8,7 @@ import 'home_app_bar.dart';
 import 'model.dart';
 import 'nested_page_scroll.dart';
 import 'pointer_scroll_session.dart';
+import 'snowfall.dart';
 import 'week_meal_view.dart';
 
 class _MealTransitionTabController extends TabController {
@@ -230,67 +231,72 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
               : (isOpened) {
                   _drawerOpen.value = isOpened;
                 },
-          appBar: AppBar(
-            toolbarHeight: 52,
-            titleSpacing: 0,
-            centerTitle: false,
-            title: AnimatedDateTitle(
-              tabController: _tabController,
-              mondayOfWeek: widget.mondayOfWeek,
-            ),
-            actions: [
-              RepaintBoundary(
-                child: ValueListenableBuilder<MealOfDay>(
-                  valueListenable: _mealOfDayNotifier,
-                  builder: (context, mealOfDay, _) {
-                    final (label, icon) = switch (mealOfDay) {
-                      MealOfDay.breakfast => (l10n.breakfast, Icons.sunny),
-                      MealOfDay.lunch => (l10n.lunch, Icons.restaurant),
-                      MealOfDay.dinner => (l10n.dinner, Icons.nightlight),
-                    };
-                    return MealOfDaySwitchButton(
-                      onPressed: () async {
-                        if (_horizontalInputActive ||
-                            _tabController.indexIsChanging) {
-                          return;
-                        }
-                        // _mealOfDayNotifier.value를 직접 읽어 연속 탭 시에도
-                        // 클로저에 캡처된 mealOfDay가 아닌 최신 상태를 사용한다.
-                        final nextMeal = _mealOfDayNotifier.value.next;
-                        // 버튼은 누르자마자 다음 식사 상태로 바꿔 즉각적인 반응을 준다.
-                        _mealOfDayNotifier.value = nextMeal;
-                        final transitionId = ++_mealTransitionId;
-                        _activeMealTransition = transitionId;
-                        _mealTransitionActive.value = true;
-
-                        try {
-                          await _mealOfDayPageControllerGroup.animateToPage(
-                            nextMeal.index,
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeOutCubic,
-                            // 현재 선택된 요일 탭만 애니메이션 처리
-                            activeIndex: _model.dayOfWeek.index,
-                          );
-                        } finally {
-                          if (_activeMealTransition == transitionId) {
-                            _activeMealTransition = null;
-                            if (mounted) _mealTransitionActive.value = false;
-                          }
-                        }
-                      },
-                      label: label,
-                      icon: icon,
-                    );
-                  },
-                ),
+          appBar: SnowfallAppBarOverlay(
+            appBar: AppBar(
+              toolbarHeight: 52,
+              titleSpacing: 0,
+              centerTitle: false,
+              title: AnimatedDateTitle(
+                tabController: _tabController,
+                mondayOfWeek: widget.mondayOfWeek,
               ),
-            ],
-            actionsPadding: const EdgeInsets.only(right: 8),
-            backgroundColor: colorScheme.surface,
-            bottom: bottom,
-            flexibleSpace: flexibleSpace,
+              actions: [
+                RepaintBoundary(
+                  child: ValueListenableBuilder<MealOfDay>(
+                    valueListenable: _mealOfDayNotifier,
+                    builder: (context, mealOfDay, _) {
+                      final (label, icon) = switch (mealOfDay) {
+                        MealOfDay.breakfast => (l10n.breakfast, Icons.sunny),
+                        MealOfDay.lunch => (l10n.lunch, Icons.restaurant),
+                        MealOfDay.dinner => (l10n.dinner, Icons.nightlight),
+                      };
+                      return MealOfDaySwitchButton(
+                        onPressed: () async {
+                          if (_horizontalInputActive ||
+                              _tabController.indexIsChanging) {
+                            return;
+                          }
+                          // _mealOfDayNotifier.value를 직접 읽어 연속 탭 시에도
+                          // 클로저에 캡처된 mealOfDay가 아닌 최신 상태를 사용한다.
+                          final nextMeal = _mealOfDayNotifier.value.next;
+                          // 버튼은 누르자마자 다음 식사 상태로 바꿔 즉각적인 반응을 준다.
+                          _mealOfDayNotifier.value = nextMeal;
+                          final transitionId = ++_mealTransitionId;
+                          _activeMealTransition = transitionId;
+                          _mealTransitionActive.value = true;
+
+                          try {
+                            await _mealOfDayPageControllerGroup.animateToPage(
+                              nextMeal.index,
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeOutCubic,
+                              // 현재 선택된 요일 탭만 애니메이션 처리
+                              activeIndex: _model.dayOfWeek.index,
+                            );
+                          } finally {
+                            if (_activeMealTransition == transitionId) {
+                              _activeMealTransition = null;
+                              if (mounted) _mealTransitionActive.value = false;
+                            }
+                          }
+                        },
+                        label: label,
+                        icon: icon,
+                      );
+                    },
+                  ),
+                ),
+              ],
+              actionsPadding: const EdgeInsets.only(right: 8),
+              // 상위 AppBarTheme(예: SnowfallScene)이 배경을 지정하면 따른다.
+              backgroundColor:
+                  AppBarTheme.of(context).backgroundColor ??
+                  colorScheme.surface,
+              bottom: bottom,
+              flexibleSpace: flexibleSpace,
+            ),
           ),
-          body: body,
+          body: SnowfallOverlay(child: body),
         ),
       ),
     );
