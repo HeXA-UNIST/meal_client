@@ -1,4 +1,3 @@
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoSwitch;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -258,24 +257,14 @@ class _SnowfallTile extends StatelessWidget {
         (settings) => settings.snowfallEnabled,
       ),
     );
-    void toggle(bool value) =>
-        context.read<BapuSettings>().setSnowfallEnabled(value);
-    final activeTrackColor = Theme.of(context).colorScheme.primary;
-    // 알림 설정 화면의 스위치처럼 iOS 앱에서는 Cupertino 스위치를 쓴다.
-    return ListTile(
+    final switchTile = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+        ? SwitchListTile.adaptive
+        : SwitchListTile.new;
+    return switchTile(
       title: Text(l10n.snowfallEffect),
-      trailing: !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
-          ? CupertinoSwitch(
-              value: enabled,
-              onChanged: toggle,
-              activeTrackColor: activeTrackColor,
-            )
-          : Switch(
-              value: enabled,
-              onChanged: toggle,
-              activeTrackColor: activeTrackColor,
-            ),
-      onTap: () => toggle(!enabled),
+      value: enabled,
+      onChanged: context.read<BapuSettings>().setSnowfallEnabled,
+      activeTrackColor: Theme.of(context).colorScheme.primary,
     );
   }
 }
