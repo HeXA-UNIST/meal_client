@@ -474,6 +474,48 @@ class BapUWidgetFetcherTest {
         BapUWidgetFetcher.parseWidgetMealData(json, "MON", "LUNCH", 1).closedCafeterias
 
     @Test
+    fun `중복 그룹에서는 첫 일반 메뉴와 같은 그룹의 휴무 상태를 쓴다`() {
+        val json = """
+            {"data": [{"cafeteria": "DORMITORY", "meals": [{
+              "dayOfWeek": "MON", "timeType": "LUNCH", "isClosed": true,
+              "menusByType": [
+                {"menuType": "KOREAN", "isClosed": true, "sections": []},
+                {"menuType": "KOREAN", "isClosed": false, "sections": [
+                  {"sectionType": "REGULAR", "menus": [{"ko": "쌀밥"}]}
+                ]},
+                {"menuType": "KOREAN", "isClosed": true, "sections": [
+                  {"sectionType": "REGULAR", "menus": [{"ko": "휴무"}]}
+                ]}
+              ]
+            }]}]}
+        """.trimIndent()
+
+        val data = BapUWidgetFetcher.parseWidgetMealData(json, "MON", "LUNCH", 1)
+
+        assertEquals(listOf("쌀밥"), data.dormKoreanMenu)
+        // 할랄 그룹이 없으므로 할랄만 끼니 단위 휴무를 따른다.
+        assertEquals(setOf(WidgetCafeteria.DORM_HALAL.prefValue), data.closedCafeterias)
+    }
+
+    @Test
+    fun `중복 그룹에 일반 메뉴가 없으면 첫 그룹의 휴무 상태를 쓴다`() {
+        val json = """
+            {"data": [{"cafeteria": "STUDENT", "meals": [{
+              "dayOfWeek": "MON", "timeType": "LUNCH", "isClosed": true,
+              "menusByType": [
+                {"menuType": "KOREAN", "isClosed": false, "sections": []},
+                {"menuType": "KOREAN", "isClosed": true, "sections": []}
+              ]
+            }]}]}
+        """.trimIndent()
+
+        val data = BapUWidgetFetcher.parseWidgetMealData(json, "MON", "LUNCH", 1)
+
+        assertEquals(emptyList<String>(), data.studentMenu)
+        assertEquals(emptySet<Int>(), data.closedCafeterias)
+    }
+
+    @Test
     fun `할랄 그룹만 휴무이면 기숙사 할랄만 휴무다`() {
         val closed = parseGroupClosed(
             groupClosedMealJson(
