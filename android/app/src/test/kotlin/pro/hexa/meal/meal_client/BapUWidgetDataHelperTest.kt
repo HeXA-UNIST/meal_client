@@ -1,0 +1,25 @@
+package pro.hexa.meal.meal_client
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class BapUWidgetDataHelperTest {
+    @Test
+    fun `메뉴 단축은 앞쪽 접두사와 공백 뒤 괄호 설명만 제거하고 메뉴 본체의 괄호는 유지한다`() {
+        val cases = listOf(
+            "규동(소고기덮밥) (소불고기, 계란, 쯔유, 양파, 대파)" to "규동(소고기덮밥)",
+            "후리가케김가루밥 (꼬지어묵,우동면,쯔유,대파)" to "후리가케김가루밥",
+            "일품)돈까스" to "돈까스",
+            "일품) 규동(소고기덮밥) (소불고기, 계란)" to "규동(소고기덮밥)",
+            "(특선)비빔밥 (나물, 고추장)" to "비빔밥",
+            "(특선) 규동(소고기덮밥) (소불고기)" to "규동(소고기덮밥)",
+            "돈까스(국내산)&샐러드" to "돈까스(국내산)&샐러드",
+            "  (자율배식)  " to "(자율배식)",
+            "일품) (국내산)" to "일품)",
+            "   " to "",
+        )
+        for ((input, expected) in cases) {
+            assertEquals(expected, formatWidgetMenuItem(input))
+        }
+    }
+}

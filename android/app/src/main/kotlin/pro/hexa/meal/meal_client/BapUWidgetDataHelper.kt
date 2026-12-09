@@ -19,6 +19,7 @@ private const val WIDGET_MENU_TWO_COLUMN_REFERENCE_LINES = 5
 private const val WIDGET_MENU_SINGLE_COLUMN_REFERENCE_CHARS_PER_LINE = 9
 private const val WIDGET_MENU_TWO_COLUMN_REFERENCE_CHARS_PER_LINE = 8
 private val WIDGET_MENU_DESCRIPTION = Regex(" +\\([^()]*\\)")
+private val WIDGET_MENU_LEADING_PREFIX = Regex("^(?:\\([^()]*\\)|[^()]*\\))(?=\\s*\\S)")
 
 /** 실측 계산이 어긋나더라도 무한정 늘어나지 않도록 두는 하드 상한(안전장치). */
 const val WIDGET_MENU_MAX_LINES_SAFETY_CAP = 20
@@ -66,6 +67,13 @@ data class WidgetMenuLayout(
     val rightText: String = "",
 )
 
+/** 위젯에 표시할 메뉴명에서 공백 뒤 괄호 설명과 앞쪽 접두사를 제거한다. */
+internal fun formatWidgetMenuItem(item: String): String =
+    item.trim()
+        .replace(WIDGET_MENU_DESCRIPTION, "")
+        .replaceFirst(WIDGET_MENU_LEADING_PREFIX, "")
+        .trim()
+
 /** 위젯 크기로 본문 크기를 고정하고, 실제 메뉴가 넘치면 부분 말줄임한다. */
 fun layoutWidgetMenu(
     context: Context,
@@ -82,9 +90,7 @@ fun layoutWidgetMenu(
         menuIds.forEach { root.findViewById<TextView>(it).setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp) }
     }
 
-    val filtered = items.map {
-        it.replace(WIDGET_MENU_DESCRIPTION, "").substringAfter(')')
-    }.filter { it.isNotEmpty() }
+    val filtered = items.map(::formatWidgetMenuItem).filter { it.isNotEmpty() }
     if (filtered.isEmpty()) return WidgetMenuLayout(textSizeSp, "-")
 
     if (!twoColumns) {

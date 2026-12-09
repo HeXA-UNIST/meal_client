@@ -18,6 +18,24 @@ final class BapUWidgetTests: XCTestCase {
     XCTAssertNil(savedWidgetColorScheme(in: preferences))
   }
 
+  func test메뉴단축은앞접두사와공백뒤괄호설명만제거한다() {
+    let cases: [(String, String)] = [
+      ("규동(소고기덮밥) (소불고기, 계란, 쯔유, 양파, 대파)", "규동(소고기덮밥)"),
+      ("후리가케김가루밥 (꼬지어묵,우동면,쯔유,대파)", "후리가케김가루밥"),
+      ("일품)돈까스", "돈까스"),
+      ("일품) 규동(소고기덮밥) (소불고기, 계란)", "규동(소고기덮밥)"),
+      ("(특선)비빔밥 (나물, 고추장)", "비빔밥"),
+      ("(특선) 규동(소고기덮밥) (소불고기)", "규동(소고기덮밥)"),
+      ("돈까스(국내산)&샐러드", "돈까스(국내산)&샐러드"),
+      ("  (자율배식)  ", "(자율배식)"),
+      ("일품) (국내산)", "일품)"),
+      ("   ", ""),
+    ]
+    for (input, expected) in cases {
+      XCTAssertEqual(formatWidgetMenuItem(input), expected)
+    }
+  }
+
   private var cacheDirectory: URL!
 
   override func setUpWithError() throws {

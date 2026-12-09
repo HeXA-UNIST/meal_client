@@ -295,6 +295,19 @@ private struct WidgetTimelineInput {
   let nextMeal: MealResponse?
 }
 
+/// 위젯에 표시할 메뉴명에서 공백 뒤 괄호 설명과 앞쪽 접두사를 제거한다.
+func formatWidgetMenuItem(_ item: String) -> String {
+  item
+    .trimmingCharacters(in: .whitespacesAndNewlines)
+    .replacingOccurrences(of: #" +\([^()]*\)"#, with: "", options: .regularExpression)
+    .replacingOccurrences(
+      of: #"^(?:\([^()]*\)|[^()]*\))(?=\s*\S)"#,
+      with: "",
+      options: .regularExpression
+    )
+    .trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
 func displayMenuItems(
   _ items: [String],
   limit: Int,
@@ -701,11 +714,7 @@ private struct BapUWidgetView: View {
     guard let languageCode = entry.languageCode else { return [] }
     let limit = languageCode.hasPrefix("en") ? 5 : 7
     return displayMenuItems(
-      entry.snapshot.menu.map {
-        let text = $0.replacingOccurrences(of: #" +\([^()]*\)"#, with: "", options: .regularExpression)
-        guard let closingParenthesis = text.firstIndex(of: ")") else { return text }
-        return String(text[text.index(after: closingParenthesis)...])
-      }.filter { !$0.isEmpty },
+      entry.snapshot.menu.map(formatWidgetMenuItem).filter { !$0.isEmpty },
       limit: limit,
       languageCode: languageCode
     )

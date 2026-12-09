@@ -256,6 +256,47 @@ void main() {
     expect(english.first.body, 'Kimchi Stew / 공기밥');
   });
 
+  test('알림 메뉴 단축은 앞쪽 접두사와 공백 뒤 괄호 설명만 제거하고 메뉴 본체의 괄호는 유지한다', () {
+    final weekMeal = WeekMeal.empty();
+    weekMeal[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.student].add(
+      const Meal(
+        sections: [
+          MealSection(
+            type: MealSectionType.regular,
+            menu: [
+              MealMenuItem(ko: '규동(소고기덮밥) (소불고기, 계란, 쯔유, 양파, 대파)'),
+              MealMenuItem(ko: '후리가케김가루밥 (꼬지어묵,우동면,쯔유,대파)'),
+              MealMenuItem(ko: '일품)돈까스'),
+              MealMenuItem(ko: '일품) 카레(순한맛) (감자, 당근)'),
+              MealMenuItem(ko: '(특선)비빔밥 (나물, 고추장)'),
+              MealMenuItem(ko: '돈까스(국내산)&샐러드'),
+              MealMenuItem(ko: '  (자율배식)  '),
+              MealMenuItem(ko: '   '),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final contents = buildMealNotificationContents(
+      weekMeal: weekMeal,
+      targetDate: DateTime.utc(2026, 7, 20),
+      period: MealNotificationPeriod.lunch,
+      settings: NotificationDeliverySettings(
+        cafeterias: {Cafeteria.student},
+        dormMenuTypes: {},
+        keywords: [],
+      ),
+      l10n: AppLocalizationsKo(),
+    );
+
+    expect(contents, hasLength(1));
+    expect(
+      contents.single.body,
+      '규동(소고기덮밥) / 후리가케김가루밥 / 돈까스 / 카레(순한맛) / 비빔밥 / 돈까스(국내산)&샐러드 / (자율배식)',
+    );
+  });
+
   group('휴무(isClosed) 끼니', () {
     List<int> contentIds(
       WeekMeal weekMeal, {
