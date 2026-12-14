@@ -18,8 +18,8 @@ private const val WIDGET_MENU_SINGLE_COLUMN_REFERENCE_LINES = 7
 private const val WIDGET_MENU_TWO_COLUMN_REFERENCE_LINES = 5
 private const val WIDGET_MENU_SINGLE_COLUMN_REFERENCE_CHARS_PER_LINE = 9
 private const val WIDGET_MENU_TWO_COLUMN_REFERENCE_CHARS_PER_LINE = 8
-private val WIDGET_MENU_DESCRIPTION = Regex(" +\\([^()]*\\)")
-private val WIDGET_MENU_LEADING_PREFIX = Regex("^(?:\\([^()]*\\)|[^()]*\\))(?=\\s*\\S)")
+private val WIDGET_MENU_DESCRIPTION = Regex("(?: +\\([^()]*\\))+$")
+private val WIDGET_MENU_LEADING_PREFIX = Regex("^[^()]+\\)(?=\\s*\\S)")
 
 /** 실측 계산이 어긋나더라도 무한정 늘어나지 않도록 두는 하드 상한(안전장치). */
 const val WIDGET_MENU_MAX_LINES_SAFETY_CAP = 20
@@ -67,7 +67,7 @@ data class WidgetMenuLayout(
     val rightText: String = "",
 )
 
-/** 위젯에 표시할 메뉴명에서 공백 뒤 괄호 설명과 앞쪽 접두사를 제거한다. */
+/** 위젯에 표시할 메뉴명에서 끝의 공백 뒤 괄호 설명과 닫는 괄호만 있는 접두사를 제거한다. */
 internal fun formatWidgetMenuItem(item: String): String =
     item.trim()
         .replace(WIDGET_MENU_DESCRIPTION, "")

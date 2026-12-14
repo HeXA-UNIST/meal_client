@@ -295,13 +295,13 @@ private struct WidgetTimelineInput {
   let nextMeal: MealResponse?
 }
 
-/// 위젯에 표시할 메뉴명에서 공백 뒤 괄호 설명과 앞쪽 접두사를 제거한다.
+/// 위젯에 표시할 메뉴명에서 끝의 공백 뒤 괄호 설명과 닫는 괄호만 있는 접두사를 제거한다.
 func formatWidgetMenuItem(_ item: String) -> String {
   item
     .trimmingCharacters(in: .whitespacesAndNewlines)
-    .replacingOccurrences(of: #" +\([^()]*\)"#, with: "", options: .regularExpression)
+    .replacingOccurrences(of: #"(?: +\([^()]*\))+$"#, with: "", options: .regularExpression)
     .replacingOccurrences(
-      of: #"^(?:\([^()]*\)|[^()]*\))(?=\s*\S)"#,
+      of: #"^[^()]+\)(?=\s*\S)"#,
       with: "",
       options: .regularExpression
     )

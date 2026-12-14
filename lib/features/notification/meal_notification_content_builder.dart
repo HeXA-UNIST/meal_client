@@ -7,8 +7,8 @@ import 'meal_notification_period.dart';
 typedef MealNotificationContent = ({int id, String title, String body});
 typedef _NotificationMealGroup = ({int id, List<Meal> meals});
 
-final _menuDescription = RegExp(r' +\([^()]*\)');
-final _menuLeadingPrefix = RegExp(r'^(?:\([^()]*\)|[^()]*\))(?=\s*\S)');
+final _menuDescription = RegExp(r'(?: +\([^()]*\))+$');
+final _menuLeadingPrefix = RegExp(r'^[^()]+\)(?=\s*\S)');
 
 /// 선택된 식당의 전체 메뉴 또는 Debug 키워드 매칭 결과를 알림 콘텐츠로 만든다.
 List<MealNotificationContent> buildMealNotificationContents({
