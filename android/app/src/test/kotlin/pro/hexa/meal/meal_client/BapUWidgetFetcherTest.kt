@@ -516,6 +516,29 @@ class BapUWidgetFetcherTest {
     }
 
     @Test
+    fun `같은 식당과 끼니 레코드가 중복되면 첫 레코드의 메뉴와 휴무 상태를 함께 쓴다`() {
+        val json = """
+            {"data": [{"cafeteria": "STUDENT", "meals": [
+              {"dayOfWeek": "MON", "timeType": "LUNCH", "isClosed": false, "menusByType": [
+                {"menuType": "KOREAN", "sections": [
+                  {"sectionType": "REGULAR", "menus": [{"ko": "쌀밥"}]}
+                ]}
+              ]},
+              {"dayOfWeek": "MON", "timeType": "LUNCH", "isClosed": true, "menusByType": [
+                {"menuType": "KOREAN", "sections": [
+                  {"sectionType": "REGULAR", "menus": [{"ko": "휴무"}]}
+                ]}
+              ]}
+            ]}]}
+        """.trimIndent()
+
+        val data = BapUWidgetFetcher.parseWidgetMealData(json, "MON", "LUNCH", 1)
+
+        assertEquals(listOf("쌀밥"), data.studentMenu)
+        assertEquals(emptySet<Int>(), data.closedCafeterias)
+    }
+
+    @Test
     fun `할랄 그룹만 휴무이면 기숙사 할랄만 휴무다`() {
         val closed = parseGroupClosed(
             groupClosedMealJson(

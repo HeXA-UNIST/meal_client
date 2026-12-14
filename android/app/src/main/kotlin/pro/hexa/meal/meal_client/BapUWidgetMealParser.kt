@@ -14,6 +14,7 @@ object BapUWidgetMealParser {
         val cafeterias = root.getJSONArray("data")
         val menus = mutableMapOf<WidgetCafeteria, List<String>>()
         val closedCafeterias = mutableSetOf<Int>()
+        val resolvedCafeterias = mutableSetOf<WidgetCafeteria>()
 
         for (i in 0 until cafeterias.length()) {
             val cafeteriaJson = cafeterias.getJSONObject(i)
@@ -47,8 +48,11 @@ object BapUWidgetMealParser {
                 }
 
                 for (target in widgetCafeteriasOf(cafeteria)) {
+                    // 같은 식당·끼니 레코드가 여러 개면 iOS처럼 첫 레코드만 쓴다.
+                    // 메뉴와 휴무 상태를 같은 레코드에서 읽어야 서로 어긋나지 않는다.
+                    if (!resolvedCafeterias.add(target)) continue
                     val group = selectedGroups[target]
-                    group?.menu?.let { menus.putIfAbsent(target, it) }
+                    group?.menu?.let { menus[target] = it }
                     if (group?.isClosed ?: mealClosed) closedCafeterias.add(target.prefValue)
                 }
             }
