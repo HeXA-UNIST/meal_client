@@ -45,6 +45,10 @@
   "settings": "Settings",
   "allergyWarning": "Allergy Warning",
   "manageAllergies": "Manage Allergies",
+  "allergySelectionHint": "Select the allergens you want warnings for on the menu.",
+  "allergyEggNote": "Only poultry eggs are included in the egg category.",
+  "allergyShellfishNote": "Molluscan shellfish include oysters, abalone, and mussels.",
+  "allergyNoticeTitle": "About allergen information",
   "noAllergenSelected": "None selected",
   "allergenSelectedCount": "{count} selected",
   "@allergenSelectedCount": {

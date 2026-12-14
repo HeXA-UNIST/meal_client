@@ -148,6 +148,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get manageAllergies => 'Manage Allergies';
 
   @override
+  String get allergySelectionHint =>
+      'Select the allergens you want warnings for on the menu.';
+
+  @override
+  String get allergyEggNote =>
+      'Only poultry eggs are included in the egg category.';
+
+  @override
+  String get allergyShellfishNote =>
+      'Molluscan shellfish include oysters, abalone, and mussels.';
+
+  @override
+  String get allergyNoticeTitle => 'About allergen information';
+
+  @override
   String get noAllergenSelected => 'None selected';
 
   @override

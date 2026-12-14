@@ -51,6 +51,10 @@
   "settings": "설정",
   "allergyWarning": "알레르기 경고",
   "manageAllergies": "알레르기 관리",
+  "allergySelectionHint": "식단에서 경고를 표시할 알레르기 유발물질을 선택하세요.",
+  "allergyEggNote": "난류는 가금류 알만 해당됩니다.",
+  "allergyShellfishNote": "조개류는 굴, 전복, 홍합을 포함합니다.",
+  "allergyNoticeTitle": "알레르기 정보 안내",
   "noAllergenSelected": "선택된 알레르기 없음",
   "allergenSelectedCount": "{count}개 선택됨",
   "@allergenSelectedCount": {

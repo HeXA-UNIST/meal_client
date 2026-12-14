@@ -147,6 +147,18 @@ class AppLocalizationsKo extends AppLocalizations {
   String get manageAllergies => '알레르기 관리';
 
   @override
+  String get allergySelectionHint => '식단에서 경고를 표시할 알레르기 유발물질을 선택하세요.';
+
+  @override
+  String get allergyEggNote => '난류는 가금류 알만 해당됩니다.';
+
+  @override
+  String get allergyShellfishNote => '조개류는 굴, 전복, 홍합을 포함합니다.';
+
+  @override
+  String get allergyNoticeTitle => '알레르기 정보 안내';
+
+  @override
   String get noAllergenSelected => '선택된 알레르기 없음';
 
   @override

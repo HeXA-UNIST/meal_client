@@ -365,6 +365,30 @@ abstract class AppLocalizations {
   /// **'알레르기 관리'**
   String get manageAllergies;
 
+  /// No description provided for @allergySelectionHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'식단에서 경고를 표시할 알레르기 유발물질을 선택하세요.'**
+  String get allergySelectionHint;
+
+  /// No description provided for @allergyEggNote.
+  ///
+  /// In ko, this message translates to:
+  /// **'난류는 가금류 알만 해당됩니다.'**
+  String get allergyEggNote;
+
+  /// No description provided for @allergyShellfishNote.
+  ///
+  /// In ko, this message translates to:
+  /// **'조개류는 굴, 전복, 홍합을 포함합니다.'**
+  String get allergyShellfishNote;
+
+  /// No description provided for @allergyNoticeTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'알레르기 정보 안내'**
+  String get allergyNoticeTitle;
+
   /// No description provided for @noAllergenSelected.
   ///
   /// In ko, this message translates to:
