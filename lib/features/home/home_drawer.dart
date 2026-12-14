@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -29,7 +30,7 @@ class HomeAnnouncementDialog extends StatelessWidget {
         shape: _dialogShape(),
         title: _HomeDialogTitle(title: title),
         content: SingleChildScrollView(
-          child: ListBody(children: [Text(content)]),
+          child: ListBody(children: [_AnnouncementText(content)]),
         ),
         actions: [
           SelectionContainer.disabled(
@@ -41,6 +42,70 @@ class HomeAnnouncementDialog extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+class _AnnouncementText extends StatefulWidget {
+  final String text;
+
+  _AnnouncementText(this.text) : super(key: ValueKey(text));
+
+  @override
+  State<_AnnouncementText> createState() => _AnnouncementTextState();
+}
+
+class _AnnouncementTextState extends State<_AnnouncementText> {
+  // HTTP 주소의 쿼리에 포함된 HTTPS 주소만 따로 링크가 되지 않도록 둘 다 통째로 찾는다.
+  static final _url = RegExp(
+    r'''\bhttps?://(?:[^\s<>"'()]|\([^\s<>"'()]*\))+''',
+    caseSensitive: false,
+  );
+  static final _punctuation = RegExp(r'[.,!?;:。]+$');
+  final _recognizers = <Uri, TapGestureRecognizer>{};
+
+  @override
+  void dispose() {
+    for (final recognizer in _recognizers.values) {
+      recognizer.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = widget.text;
+    final linkColor = Theme.of(context).colorScheme.primary;
+    final style = TextStyle(
+      color: linkColor,
+      decoration: TextDecoration.underline,
+      decorationColor: linkColor,
+    );
+    final spans = <TextSpan>[];
+    var offset = 0;
+    for (final match in _url.allMatches(text)) {
+      final label = match[0]!.replaceFirst(_punctuation, '');
+      final uri = Uri.tryParse(label);
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) continue;
+
+      spans.add(TextSpan(text: text.substring(offset, match.start)));
+      spans.add(
+        TextSpan(
+          text: label,
+          style: style,
+          recognizer: _recognizers.putIfAbsent(
+            uri,
+            () =>
+                TapGestureRecognizer()
+                  ..onTap = () =>
+                      launchUrl(uri, mode: LaunchMode.externalApplication),
+          ),
+        ),
+      );
+      offset = match.start + label.length;
+    }
+    if (spans.isEmpty) return Text(text);
+    spans.add(TextSpan(text: text.substring(offset)));
+    return Text.rich(TextSpan(children: spans));
   }
 }
 
