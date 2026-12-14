@@ -193,10 +193,12 @@ class _MealGridTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    // 설정 Provider가 없는 테스트 환경에서는 빈 알레르기 집합으로 처리한다.
-    final selectedAllergens = context.select<BapuSettings?, Set<int>>(
-      (settings) => settings?.allergy.enabledIds ?? const <int>{},
-    );
+    // 설정 Provider가 없는 테스트 환경과 비디버그 빌드에서는 빈 알레르기 집합으로 처리한다.
+    final selectedAllergens = kDebugMode
+        ? context.select<BapuSettings?, Set<int>>(
+            (settings) => settings?.allergy.enabledIds ?? const <int>{},
+          )
+        : const <int>{};
     final (:columns, :cardWidth) = _GridMetricsScope.of(context);
     final leftFill = cardCount <= columns
         ? 0

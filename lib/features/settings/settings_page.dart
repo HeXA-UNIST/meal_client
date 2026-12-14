@@ -48,9 +48,12 @@ class SettingsPage extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.only(top: _settingsPageTopPadding),
           children: [
-            _SectionHeader(l10n.allergyWarning),
-            _AllergyTile(),
-            const _SectionDivider(),
+            // 알레르기 경고 기능은 정식 배포 전까지 디버그 빌드에서만 노출한다.
+            if (kDebugMode) ...[
+              _SectionHeader(l10n.allergyWarning),
+              _AllergyTile(),
+              const _SectionDivider(),
+            ],
             if (!kIsWeb) ...[
               _SectionHeader(l10n.mealNotifications),
               _MealNotificationTile(),
