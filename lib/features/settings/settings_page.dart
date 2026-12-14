@@ -18,6 +18,9 @@ final _termsOfServiceUri = Uri.parse('https://meal.hexa.pro/terms-of-service');
 final _privacyPolicyUri = Uri.parse('https://meal.hexa.pro/privacy-policy');
 
 const _settingsHorizontalPadding = 16.0;
+const _settingsRowHeight = 56.0;
+const _settingsTwoLineRowHeight = 72.0;
+const _settingsButtonRowHeight = 64.0;
 const _settingsSectionDividerHeight = 20.0;
 const _settingsPageTopPadding = 8.0;
 const _settingsPageBottomPadding = 16.0;
@@ -33,6 +36,7 @@ class SettingsPage extends StatelessWidget {
       appBar: AppBar(title: Text(l10n.settings)),
       body: ListTileTheme(
         data: ListTileThemeData(
+          minTileHeight: _settingsRowHeight,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: _settingsHorizontalPadding,
           ),
@@ -122,6 +126,7 @@ class _AllergyTile extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final count = context.watch<BapuSettings>().allergy.enabledIds.length;
     return ListTile(
+      minTileHeight: _settingsTwoLineRowHeight,
       title: Text(l10n.manageAllergies),
       subtitle: Text(
         count == 0
@@ -153,6 +158,24 @@ class _MealNotificationTile extends StatelessWidget {
   }
 }
 
+class _SegmentedButtonRow extends StatelessWidget {
+  const _SegmentedButtonRow({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: _settingsButtonRowHeight),
+      padding: const EdgeInsets.symmetric(
+        horizontal: _settingsHorizontalPadding,
+      ),
+      alignment: Alignment.center,
+      child: SizedBox(width: double.infinity, child: child),
+    );
+  }
+}
+
 class _LanguageTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -161,11 +184,7 @@ class _LanguageTile extends StatelessWidget {
       (settings) => settings.locale,
     );
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: _settingsHorizontalPadding,
-        vertical: 8,
-      ),
+    return _SegmentedButtonRow(
       child: SegmentedButton<Locale>(
         style: ButtonStyle(
           textStyle: WidgetStateProperty.resolveWith((states) {
@@ -212,11 +231,7 @@ class _ThemeTile extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final themeMode = context.watch<BapuSettings>().themeMode;
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: _settingsHorizontalPadding,
-        vertical: 8,
-      ),
+    return _SegmentedButtonRow(
       child: SegmentedButton<ThemeMode>(
         style: ButtonStyle(
           textStyle: WidgetStateProperty.resolveWith((states) {

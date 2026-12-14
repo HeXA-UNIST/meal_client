@@ -31,12 +31,13 @@ bool resolveSnowfallPreference(BuildContext context, bool? preference) =>
         MediaQuery.reduceMotionOf(context));
 
 // 카드처럼 불투명한 요소 위에 덧그리는 눈의 불투명도 배율.
-const _overlayOpacity = 0.4;
+const _lightOverlayOpacity = 0.65;
+const _darkOverlayOpacity = 0.4;
 
 // 라이트 테마의 흰 배경에서는 흰 눈이 보이지 않으므로 옅은 회청색을 쓴다.
 // 하늘색(#9AC4E6)의 채도를 절반으로 줄이고 OKLab 명도를 0.80에서 0.84로 올렸다.
 const _lightSnowColor = Color(0xFFB9CDDF);
-const _darkSnowColor = Color(0xFFEAF4FF);
+const _darkSnowColor = Color(0xFFCDD6E0);
 
 /// [child] 뒤에 눈을 진하게 깔고, 하위 [SnowfallOverlay]가 같은 눈송이를 같은
 /// 좌표에 흐릿하게 덧그리게 한다.
@@ -68,7 +69,10 @@ class _SnowfallSceneState extends State<SnowfallScene>
   AppBarThemeData? _sceneAppBarTheme;
 
   void _onTick(Duration elapsed) {
-    _field.advance(elapsed.inMicroseconds / Duration.microsecondsPerSecond);
+    _field.advance(
+      elapsed.inMicroseconds / Duration.microsecondsPerSecond,
+      _sourceTheme?.brightness ?? Brightness.light,
+    );
   }
 
   @override
@@ -205,7 +209,9 @@ class SnowfallOverlay extends StatelessWidget {
           child: _SnowLayer(
             field: scope.field,
             color: scope.color,
-            opacity: _overlayOpacity,
+            opacity: Theme.of(context).brightness == Brightness.light
+                ? _lightOverlayOpacity
+                : _darkOverlayOpacity,
           ),
         ),
       ],
@@ -289,8 +295,7 @@ class _SnowField extends ChangeNotifier {
   static const _farthestAlpha = 0.42;
   static const _maxFlakes = 300;
   static const _minFlakes = 24;
-  // 눈송이 1개당 화면 면적(dp²). 휴대폰 폭에서는 50개 안팎이 되고, 넓은 화면일수록
-  // 면적을 줄여 눈이 더 촘촘하게 내린다.
+  // 추가 밀도를 적용하기 전 눈송이 1개당 화면 면적(dp²).
   static const _compactAreaPerFlake = 7000.0;
   static const _wideAreaPerFlake = 4500.0;
   static const _compactWidth = 600.0;
@@ -366,6 +371,7 @@ class _SnowField extends ChangeNotifier {
   final _melts = Float32List(_maxFlakes);
   int _count = 0;
   Size _size = Size.zero;
+  Brightness? _brightness;
 
   final _points = List.generate(_levels, (_) => Float32List(_maxFlakes * 2));
   final _counts = List.filled(_levels, 0);
@@ -390,12 +396,14 @@ class _SnowField extends ChangeNotifier {
   }
 
   /// 장면 시작 후 [time]초 시점의 눈송이 위치를 계산한다.
-  void advance(double time) {
+  void advance(double time, Brightness brightness) {
     final anchor = this.anchor;
     if (anchor == null || !anchor.attached || !anchor.hasSize) return;
     final size = anchor.size;
     if (size.isEmpty) return;
-    if (size != _size) _resize(size);
+    if (size != _size || brightness != _brightness) {
+      _resize(size, brightness);
+    }
 
     final width = size.width;
     final height = size.height;
@@ -464,18 +472,24 @@ class _SnowField extends ChangeNotifier {
     return (drifted + _edgeMargin) % wrapWidth - _edgeMargin;
   }
 
-  void _resize(Size size) {
+  void _resize(Size size, Brightness brightness) {
     final width = size.width;
     final wideness = ((width - _compactWidth) / (_wideWidth - _compactWidth))
         .clamp(0.0, 1.0);
     final areaPerFlake =
         _compactAreaPerFlake +
         (_wideAreaPerFlake - _compactAreaPerFlake) * wideness;
-    _count = (width * size.height / areaPerFlake).round().clamp(
+    // 450dp 이하에서 최대 밀도를 적용하고 900dp까지 추가분을 선형으로 줄인다.
+    final maxExtraDensity = brightness == Brightness.dark ? 0.0 : 0.4;
+    final extraDensity =
+        maxExtraDensity * ((900.0 - width) / 450.0).clamp(0.0, 1.0);
+    final baseCount = width * size.height / areaPerFlake;
+    _count = (baseCount * (1 + extraDensity)).round().clamp(
       _minFlakes,
       _maxFlakes,
     );
     _size = size;
+    _brightness = brightness;
   }
 
   /// [layerRect]는 장면 좌표계에서 레이어가 차지하는 영역이고, [canvasShift]는
