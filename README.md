@@ -62,7 +62,7 @@ dSYM 업로드는 FlutterFire CLI가 생성하는 Xcode 빌드 단계에서 처�
 로컬 iOS 빌드 전에 CLI를 설치하세요. iOS Release CI도 같은 버전을 설치합니다.
 
 ```bash
-dart pub global activate flutterfire_cli 1.4.1
+dart pub global activate flutterfire_cli 1.5.0
 export PATH="$PATH:$HOME/.pub-cache/bin"
 ```
 

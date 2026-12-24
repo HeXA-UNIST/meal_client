@@ -169,7 +169,7 @@ jobs:
 
       - name: Install FlutterFire CLI
         if: ${{ !inputs.ci }}
-        run: dart pub global activate flutterfire_cli 1.4.1
+        run: dart pub global activate flutterfire_cli 1.5.0
         shell: bash
 
       - name: Build
