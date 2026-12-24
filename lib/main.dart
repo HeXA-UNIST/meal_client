@@ -74,36 +74,14 @@ final _darkTheme = _buildTheme(Brightness.dark);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (!kIsWeb) {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-  }
-
-  if (!kIsWeb && kReleaseMode) {
-    // 프레임워크가 포착해 처리한 오류는 non-fatal로 기록한다.
-    FlutterError.onError = (errorDetails) {
-      unawaited(
-        _observeCrashReport(
-          FirebaseCrashlytics.instance.recordFlutterError(
-            errorDetails,
-            fatal: false,
-          ),
-        ),
-      );
-    };
-
-    // 처리되지 않은 최상위 비동기 오류는 fatal로 분류한다.
-    // 실제 프로세스 종료 여부를 판별하는 것은 아니다.
-    PlatformDispatcher.instance.onError = (error, stack) {
-      unawaited(
-        _observeCrashReport(
-          FirebaseCrashlytics.instance.recordError(error, stack, fatal: true),
-        ),
-      );
-      return true;
-    };
-  }
+  await initializeMobileFirebaseAndCrashlytics(
+    isWeb: kIsWeb,
+    isReleaseMode: kReleaseMode,
+    initializeApp: () =>
+        Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform),
+    hasInitializedApp: () => Firebase.apps.isNotEmpty,
+    registerCrashlyticsHandlers: _registerCrashlyticsHandlers,
+  );
 
   final prefs = await SharedPreferences.getInstance();
   final locale = await initializeAppLocale(prefs, allowFallback: true);
@@ -122,6 +100,57 @@ void main() async {
   );
   // Web 측정 SDK의 네트워크 로딩을 기다리지 않고 앱을 표시한다.
   if (kIsWeb && kReleaseMode) unawaited(_initializeWebAnalytics());
+}
+
+/// 모바일 Firebase 초기화 실패가 앱 시작을 막지 않도록 격리하고,
+/// Release 빌드에서 초기화에 성공한 경우에만 Crashlytics 전역 처리기를 등록한다.
+@visibleForTesting
+Future<bool> initializeMobileFirebaseAndCrashlytics({
+  required bool isWeb,
+  required bool isReleaseMode,
+  required Future<Object?> Function() initializeApp,
+  required bool Function() hasInitializedApp,
+  required void Function() registerCrashlyticsHandlers,
+}) async {
+  if (isWeb) return false;
+  try {
+    await initializeApp();
+  } catch (error, stack) {
+    // 초기화 실패 시에도 식단 화면 진입을 유지한다.
+    debugPrint('Mobile Firebase initialization failed: $error');
+    debugPrintStack(stackTrace: stack);
+    return false;
+  }
+  if (!hasInitializedApp()) return false;
+  if (isReleaseMode) {
+    registerCrashlyticsHandlers();
+  }
+  return true;
+}
+
+void _registerCrashlyticsHandlers() {
+  // 프레임워크가 포착해 처리한 오류는 non-fatal로 기록한다.
+  FlutterError.onError = (errorDetails) {
+    unawaited(
+      _observeCrashReport(
+        FirebaseCrashlytics.instance.recordFlutterError(
+          errorDetails,
+          fatal: false,
+        ),
+      ),
+    );
+  };
+
+  // 처리되지 않은 최상위 비동기 오류는 fatal로 분류한다.
+  // 실제 프로세스 종료 여부를 판별하는 것은 아니다.
+  PlatformDispatcher.instance.onError = (error, stack) {
+    unawaited(
+      _observeCrashReport(
+        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true),
+      ),
+    );
+    return true;
+  };
 }
 
 Future<void> _initializeWebAnalytics() async {

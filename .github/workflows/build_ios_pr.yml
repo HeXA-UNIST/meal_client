@@ -21,6 +21,9 @@ jobs:
   build:
     runs-on: xcode-27
     timeout-minutes: 60
+    env:
+      # SPM 의존성 해석 시 광고 식별자 없는 Analytics를 선택한다.
+      FIREBASE_ANALYTICS_WITHOUT_ADID: 'true'
     steps:
       - name: Verify branch ref
         if: ${{ github.ref_type != 'branch' }}
@@ -78,6 +81,82 @@ jobs:
               exit 1
               ;;
           esac
+
+      - name: Verify iOS Analytics ADID exclusion
+        if: ${{ steps.ios-build.outcome == 'success' }}
+        shell: bash
+        env:
+          BUILD_MODE: ${{ inputs.build_mode }}
+        run: |
+          set -euo pipefail
+
+          pub_cache="${PUB_CACHE:-$HOME/.pub-cache}"
+          pkg_swift="$(find "$pub_cache" -path '*/firebase_analytics-*/ios/firebase_analytics/Package.swift' -print -quit 2>/dev/null || true)"
+          if [ -z "$pkg_swift" ]; then
+            echo "firebase_analytics Package.swift를 찾지 못했습니다 (PUB_CACHE=$pub_cache)." >&2
+            exit 1
+          fi
+          echo "=== $pkg_swift ==="
+          grep -nE 'FIREBASE_ANALYTICS_WITHOUT_ADID|FirebaseAnalyticsCore|firebase-ios-sdk' "$pkg_swift"
+          grep -q 'FIREBASE_ANALYTICS_WITHOUT_ADID' "$pkg_swift"
+          grep -q 'FirebaseAnalyticsCore' "$pkg_swift"
+
+          if [ "$BUILD_MODE" = "simulator" ]; then
+            app_dir="build/ios/iphonesimulator/Runner.app"
+          else
+            app_dir="build/ios/iphoneos/Runner.app"
+          fi
+          main_bin="$app_dir/Runner"
+          if [ ! -f "$main_bin" ]; then
+            echo "빌드 산출물 바이너리를 찾지 못했습니다: $main_bin" >&2
+            exit 1
+          fi
+
+          echo "=== otool -L $main_bin ==="
+          main_otool="$(otool -L "$main_bin")"
+          echo "$main_otool"
+          if echo "$main_otool" | grep -q 'AdSupport'; then
+            echo "오류: $main_bin에 AdSupport 프레임워크가 링크되어 있습니다." >&2
+            exit 1
+          fi
+
+          if [ -d "$app_dir/Frameworks" ]; then
+            while IFS= read -r -d '' bin; do
+              if file "$bin" | grep -q 'Mach-O'; then
+                fw_otool="$(otool -L "$bin")"
+                if echo "$fw_otool" | grep -q 'AdSupport'; then
+                  echo "오류: $bin에 AdSupport 프레임워크가 링크되어 있습니다." >&2
+                  echo "$fw_otool" >&2
+                  exit 1
+                fi
+              fi
+            done < <(find "$app_dir/Frameworks" -type f -print0)
+          fi
+          echo "AdSupport 미링크 검증 통과"
+
+          echo "=== Package.resolved 상태 비교 ==="
+          ws_resolved="ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          proj_resolved="ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          for f in "$ws_resolved" "$proj_resolved"; do
+            if [ -f "$f" ]; then
+              python3 -c '
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          for pin in data.get("pins", []):
+              if pin.get("identity") == "firebase-ios-sdk":
+                  print(sys.argv[1], "->", pin.get("state", {}).get("version"))
+          ' "$f"
+            else
+              echo "없음: $f"
+            fi
+          done
+          if [ -f "$ws_resolved" ] && [ -f "$proj_resolved" ]; then
+            if diff -u "$ws_resolved" "$proj_resolved"; then
+              echo "두 Package.resolved 파일이 동일합니다."
+            else
+              echo "경고: 두 Package.resolved 파일이 다릅니다. PR 회수 후 동기화가 필요합니다."
+            fi
+          fi
 
       - name: Detect build changes
         id: changes
