@@ -90,12 +90,28 @@ jobs:
         run: |
           set -euo pipefail
 
-          pub_cache="${PUB_CACHE:-$HOME/.pub-cache}"
-          pkg_swift="$(find "$pub_cache" -path '*/firebase_analytics-*/ios/firebase_analytics/Package.swift' -print -quit 2>/dev/null || true)"
-          if [ -z "$pkg_swift" ]; then
-            echo "firebase_analytics Package.swift를 찾지 못했습니다 (PUB_CACHE=$pub_cache)." >&2
-            exit 1
-          fi
+          pkg_swift="$(python3 - <<'PY'
+          import json
+          import pathlib
+          import sys
+          from urllib.parse import unquote, urlparse
+
+          cfg = json.loads(pathlib.Path(".dart_tool/package_config.json").read_text(encoding="utf-8"))
+          for pkg in cfg.get("packages", []):
+              if pkg.get("name") == "firebase_analytics":
+                  root_uri = pkg["rootUri"]
+                  if root_uri.startswith("file://"):
+                      root = pathlib.Path(unquote(urlparse(root_uri).path))
+                  else:
+                      root = (pathlib.Path(".dart_tool") / root_uri).resolve()
+                  candidate = root / "ios" / "firebase_analytics" / "Package.swift"
+                  if not candidate.is_file():
+                      sys.exit(f"Package.swift가 없습니다: {candidate}")
+                  print(candidate)
+                  sys.exit(0)
+          sys.exit(".dart_tool/package_config.json에서 firebase_analytics 패키지를 찾지 못했습니다.")
+          PY
+          )"
           echo "=== $pkg_swift ==="
           grep -nE 'FIREBASE_ANALYTICS_WITHOUT_ADID|FirebaseAnalyticsCore|firebase-ios-sdk' "$pkg_swift"
           grep -q 'FIREBASE_ANALYTICS_WITHOUT_ADID' "$pkg_swift"
