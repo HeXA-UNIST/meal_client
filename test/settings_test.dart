@@ -777,6 +777,36 @@ void main() {
       expect(waitForNextWeek, isTrue);
       expect(scheduleCount, 2);
     });
+
+    test('사용 통계·오류 보고 토글은 기본 true이며 끄기·켜기 시 영속화와 데이터 삭제 인자를 전달한다', () async {
+      final calls = <(bool, bool)>[];
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settings = BapuSettings(
+        prefs,
+        notificationPlatform: MealNotificationPlatform.unsupported,
+        telemetryPreferenceApplier:
+            ({required bool enabled, required bool clearData}) async {
+              calls.add((enabled, clearData));
+              return true;
+            },
+      );
+      settingsToDispose.add(settings);
+
+      expect(settings.telemetryEnabled, isTrue);
+
+      final disableOk = await settings.setTelemetryEnabled(false);
+      expect(disableOk, isTrue);
+      expect(settings.telemetryEnabled, isFalse);
+      expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
+      expect(calls, [(false, true)]);
+
+      final enableOk = await settings.setTelemetryEnabled(true);
+      expect(enableOk, isTrue);
+      expect(settings.telemetryEnabled, isTrue);
+      expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
+      expect(calls, [(false, true), (true, false)]);
+    });
   });
 }
 

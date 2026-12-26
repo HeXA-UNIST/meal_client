@@ -683,6 +683,54 @@ abstract class AppLocalizations {
   /// **'알림 받을 요일'**
   String get notificationDaysLabel;
 
+  /// No description provided for @privacy.
+  ///
+  /// In ko, this message translates to:
+  /// **'개인정보'**
+  String get privacy;
+
+  /// No description provided for @telemetrySettingTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'사용 통계 및 오류 보고'**
+  String get telemetrySettingTitle;
+
+  /// No description provided for @telemetrySettingSubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'끄면 수집을 중단하고 기기 내 분석 데이터·식별자와 미전송 오류 보고를 삭제합니다.'**
+  String get telemetrySettingSubtitle;
+
+  /// No description provided for @telemetryWebSettingTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'사용 통계 수집'**
+  String get telemetryWebSettingTitle;
+
+  /// No description provided for @telemetryWebSettingSubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'끄면 수집을 중단하고 브라우저의 분석 쿠키와 저장 데이터를 삭제합니다.'**
+  String get telemetryWebSettingSubtitle;
+
+  /// No description provided for @telemetryDisabledNotice.
+  ///
+  /// In ko, this message translates to:
+  /// **'수집을 중단하고 기기 내 데이터와 식별자를 삭제했습니다. 이미 전송된 기록은 보관 기간 후 자동 삭제됩니다.'**
+  String get telemetryDisabledNotice;
+
+  /// No description provided for @telemetryWebDisabledNotice.
+  ///
+  /// In ko, this message translates to:
+  /// **'수집을 중단하고 브라우저 내 분석 데이터를 삭제했습니다. 이미 전송된 기록은 보관 기간 후 자동 삭제됩니다.'**
+  String get telemetryWebDisabledNotice;
+
+  /// No description provided for @telemetryUpdateFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'개인정보 설정을 적용하지 못했습니다. 다시 시도해 주세요.'**
+  String get telemetryUpdateFailed;
+
   /// No description provided for @about.
   ///
   /// In ko, this message translates to:

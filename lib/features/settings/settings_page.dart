@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:meal_client/core/analytics.dart';
 import 'package:meal_client/core/constants.dart';
 import 'package:meal_client/features/home/snowfall.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
@@ -66,6 +67,9 @@ class SettingsPage extends StatelessWidget {
             _ThemeTile(),
             if (isSnowfallSeason(MealTimeConfig.toKst(DateTime.now())))
               _SnowfallTile(),
+            const _SectionDivider(),
+            _SectionHeader(l10n.privacy),
+            _TelemetryTile(),
             const _SectionDivider(),
             _SectionHeader(l10n.about),
             _ExternalLinkTile(
@@ -153,10 +157,16 @@ class _MealNotificationTile extends StatelessWidget {
       title: Text(l10n.notificationSettings),
 
       trailing: const Icon(Icons.chevron_right),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const MealNotificationPage()),
-      ),
+      onTap: () {
+        logUiClick(
+          UiClickTarget.notificationSettings,
+          screen: AnalyticsScreen.settings,
+        );
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const MealNotificationPage()),
+        );
+      },
     );
   }
 }
@@ -283,6 +293,62 @@ class _SnowfallTile extends StatelessWidget {
       value: enabled,
       onChanged: context.read<BapuSettings>().setSnowfallEnabled,
       activeTrackColor: Theme.of(context).colorScheme.primary,
+    );
+  }
+}
+
+class _TelemetryTile extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final enabled = context.select<BapuSettings, bool>(
+      (settings) => settings.telemetryEnabled,
+    );
+    final isUpdating = context.select<BapuSettings, bool>(
+      (settings) => settings.isTelemetryUpdating,
+    );
+    final switchTile = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+        ? SwitchListTile.adaptive
+        : SwitchListTile.new;
+    return switchTile(
+      title: Text(
+        kIsWeb ? l10n.telemetryWebSettingTitle : l10n.telemetrySettingTitle,
+      ),
+      subtitle: Text(
+        kIsWeb
+            ? l10n.telemetryWebSettingSubtitle
+            : l10n.telemetrySettingSubtitle,
+      ),
+      value: enabled,
+      activeTrackColor: Theme.of(context).colorScheme.primary,
+      onChanged: isUpdating
+          ? null
+          : (value) async {
+              final ok = await context.read<BapuSettings>().setTelemetryEnabled(
+                value,
+              );
+              if (!context.mounted) return;
+              final messenger = ScaffoldMessenger.of(context);
+              if (!ok) {
+                messenger
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(content: Text(l10n.telemetryUpdateFailed)),
+                  );
+              } else if (!value) {
+                messenger
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        kIsWeb
+                            ? l10n.telemetryWebDisabledNotice
+                            : l10n.telemetryDisabledNotice,
+                      ),
+                    ),
+                  );
+              }
+            },
     );
   }
 }

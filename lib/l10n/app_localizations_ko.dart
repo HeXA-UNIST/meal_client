@@ -319,6 +319,34 @@ class AppLocalizationsKo extends AppLocalizations {
   String get notificationDaysLabel => '알림 받을 요일';
 
   @override
+  String get privacy => '개인정보';
+
+  @override
+  String get telemetrySettingTitle => '사용 통계 및 오류 보고';
+
+  @override
+  String get telemetrySettingSubtitle =>
+      '끄면 수집을 중단하고 기기 내 분석 데이터·식별자와 미전송 오류 보고를 삭제합니다.';
+
+  @override
+  String get telemetryWebSettingTitle => '사용 통계 수집';
+
+  @override
+  String get telemetryWebSettingSubtitle =>
+      '끄면 수집을 중단하고 브라우저의 분석 쿠키와 저장 데이터를 삭제합니다.';
+
+  @override
+  String get telemetryDisabledNotice =>
+      '수집을 중단하고 기기 내 데이터와 식별자를 삭제했습니다. 이미 전송된 기록은 보관 기간 후 자동 삭제됩니다.';
+
+  @override
+  String get telemetryWebDisabledNotice =>
+      '수집을 중단하고 브라우저 내 분석 데이터를 삭제했습니다. 이미 전송된 기록은 보관 기간 후 자동 삭제됩니다.';
+
+  @override
+  String get telemetryUpdateFailed => '개인정보 설정을 적용하지 못했습니다. 다시 시도해 주세요.';
+
+  @override
   String get about => '앱 정보';
 
   @override

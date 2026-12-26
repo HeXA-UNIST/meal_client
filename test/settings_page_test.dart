@@ -47,4 +47,56 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('개인정보 토글을 끄면 수집을 중단하고 안내 스낵바를 표시하며 다시 켤 수 있다', (tester) async {
+    SharedPreferences.setMockInitialValues({StorageKeys.locale: 'ko'});
+    final prefs = await SharedPreferences.getInstance();
+    final calls = <(bool, bool)>[];
+    final settings = BapuSettings(
+      prefs,
+      notificationPlatform: MealNotificationPlatform.unsupported,
+      telemetryPreferenceApplier:
+          ({required bool enabled, required bool clearData}) async {
+            calls.add((enabled, clearData));
+            return true;
+          },
+    );
+    addTearDown(settings.dispose);
+    final l10n = lookupAppLocalizations(const Locale('ko'));
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: settings,
+        child: MaterialApp(
+          locale: settings.locale,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const SettingsPage(),
+        ),
+      ),
+    );
+
+    final toggle = find.text(l10n.telemetrySettingTitle);
+    await tester.scrollUntilVisible(toggle, 150);
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    expect(toggle, findsOneWidget);
+    expect(settings.telemetryEnabled, isTrue);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(settings.telemetryEnabled, isFalse);
+    expect(calls, [(false, true)]);
+    expect(find.text(l10n.telemetryDisabledNotice), findsOneWidget);
+
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(settings.telemetryEnabled, isTrue);
+    expect(calls, [(false, true), (true, false)]);
+  });
 }

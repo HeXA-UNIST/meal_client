@@ -112,6 +112,23 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <script>
+    // Analytics가 처음 로드될 때부터 광고 목적의 저장과 활용을 거부한다.
+    // 사용자가 수집을 끈 경우에는 analytics_storage도 함께 거부한다.
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { dataLayer.push(arguments); }
+    var telemetryOptedOut = false;
+    try {
+      telemetryOptedOut = window.localStorage.getItem('flutter.settings_telemetry_enabled') === 'false';
+    } catch (_) {}
+    var defaultConsent = {
+      ad_storage: 'denied',
+      ad_user_data: 'denied',
+      ad_personalization: 'denied'
+    };
+    if (telemetryOptedOut) {
+      defaultConsent.analytics_storage = 'denied';
+    }
+    gtag('consent', 'default', defaultConsent);
 
     window.addEventListener('flutter-first-frame', function () {
       var splash = document.getElementById('web-splash');

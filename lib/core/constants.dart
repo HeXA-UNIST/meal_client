@@ -53,6 +53,10 @@ class StorageKeys {
 
   /// 홈 화면 눈 효과 사용 여부. 키가 없으면 OS 접근성 설정에 따른 기본값을 쓴다.
   static const snowfallEnabled = 'settings_snowfall_enabled';
+
+  /// 사용 통계(Analytics) 및 오류 보고(Crashlytics) 수집 허용 여부.
+  /// 키가 없으면 기본값 true(허용)로 동작한다.
+  static const telemetryEnabled = 'settings_telemetry_enabled';
 }
 
 /// 식사 시간 기준 (KST 기준)

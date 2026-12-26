@@ -326,6 +326,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationDaysLabel => 'Notification Days';
 
   @override
+  String get privacy => 'Privacy';
+
+  @override
+  String get telemetrySettingTitle => 'Usage & crash reporting';
+
+  @override
+  String get telemetrySettingSubtitle =>
+      'Turning this off stops collection and deletes on-device analytics data, identifiers, and unsent crash reports.';
+
+  @override
+  String get telemetryWebSettingTitle => 'Usage analytics';
+
+  @override
+  String get telemetryWebSettingSubtitle =>
+      'Turning this off stops collection and deletes browser analytics cookies and stored data.';
+
+  @override
+  String get telemetryDisabledNotice =>
+      'Collection stopped and on-device data and identifiers were deleted. Previously sent records expire automatically.';
+
+  @override
+  String get telemetryWebDisabledNotice =>
+      'Collection stopped and browser analytics data was deleted. Previously sent records expire automatically.';
+
+  @override
+  String get telemetryUpdateFailed =>
+      'Couldn\'t apply the privacy setting. Please try again.';
+
+  @override
   String get about => 'About';
 
   @override
