@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart' show TimeOfDay;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meal_client/core/telemetry/telemetry.dart';
 import 'package:meal_client/core/widget_shared_storage_io.dart';
 import 'package:meal_client/domain/meal.dart';
 import 'package:meal_client/features/info/info_refresh_service.dart';
@@ -55,13 +56,59 @@ void main() {
     expect(operations, ['info', 'widget', 'notification']);
   });
 
-  test('권한 복구 작업은 캐시 재조정 실패 시 재시도를 요청한다', () async {
+  test('권한 복구 작업은 캐시 재조정 실패 시 오류를 보고하고 재시도를 요청한다', () async {
+    final reported = <String>[];
     expect(
       await recoverBackgroundMealNotifications(
         reconcileNotifications: () async => throw StateError('캐시 잠금 실패'),
+        reportError: (stage, error, stack) async => reported.add(stage),
       ),
       isFalse,
     );
+    expect(reported, ['notification permission recovery']);
+  });
+
+  test('백그라운드 오류 보고기는 파싱 원문(source)만 제거하고 메시지는 보존하며 보고 직전 동의를 재확인한다', () async {
+    final sanitized = sanitizeBackgroundErrorForReporting(
+      const FormatException('unexpected token', '{"secret":"body"}'),
+    );
+    expect((sanitized as FormatException).source, isNull);
+    expect(sanitized.toString(), isNot(contains('secret')));
+    expect(sanitized.toString(), contains('unexpected token'));
+
+    final wrapped = sanitizeBackgroundErrorForReporting(
+      const InfoCacheWriteException(
+        FormatException('unexpected token', '{"secret":"body"}'),
+      ),
+    );
+    expect(wrapped, isA<InfoCacheWriteException>());
+    final wrappedCause = (wrapped as InfoCacheWriteException).cause;
+    expect(wrappedCause.toString(), isNot(contains('secret')));
+    expect(wrappedCause.toString(), contains('unexpected token'));
+
+    var allowed = true;
+    final recorded = <(String, Object)>[];
+    final reporter = createConsentCheckedBackgroundErrorReporter(
+      isTelemetryAllowed: () async => allowed,
+      recordError: (stage, error, stack) async {
+        recorded.add((stage, error));
+      },
+    );
+
+    allowed = false;
+    await reporter('meal', const FormatException('raw'), StackTrace.current);
+    expect(recorded, isEmpty);
+
+    allowed = true;
+    await reporter(
+      'meal',
+      const FormatException('raw', '{"secret":"body"}'),
+      StackTrace.current,
+    );
+    expect(recorded, hasLength(1));
+    expect(recorded.single.$1, 'meal');
+    expect(recorded.single.$2.toString(), isNot(contains('secret')));
+    expect(recorded.single.$2.toString(), contains('raw'));
   });
 
   test('권한 복구 실행 전에 알림을 끄면 저장된 설정을 존중해 예약만 취소한다', () async {

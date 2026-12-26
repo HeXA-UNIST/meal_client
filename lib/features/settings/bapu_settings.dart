@@ -1,10 +1,11 @@
 import 'dart:async' show unawaited;
 
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:meal_client/core/constants.dart';
-import 'package:meal_client/core/telemetry.dart';
+import 'package:meal_client/core/telemetry/telemetry.dart';
 import 'package:meal_client/domain/allergen.dart';
 import 'package:meal_client/features/widget/widget_service.dart';
 import 'package:meal_client/domain/meal.dart';
@@ -58,6 +59,9 @@ class BapuSettings extends ChangeNotifier {
   bool? _snowfallEnabled;
   bool _telemetryEnabled;
   bool _telemetryUpdating = false;
+  Future<void> _telemetryMutationQueue = Future.value();
+  final TelemetryPreferenceApplier _applyTelemetryPreference;
+  final TelemetryPlatformAdapter _telemetryPlatformAdapter;
   Locale _locale;
   final NotificationScheduleCoordinator _notificationScheduleCoordinator;
   final Future<bool> Function() _requestNotificationPermission;
@@ -69,12 +73,10 @@ class BapuSettings extends ChangeNotifier {
   final ForegroundMealRefresher _refreshForegroundMeal;
   final MealCacheRevisionSnapshotReader _readMealCacheRevisions;
   final NotificationPersistenceRunner _runNotificationPersistence;
-  final TelemetryPreferenceApplier _applyTelemetryPreference;
   VoidCallback? _disposeResumeListener;
   ({String? current, String? next})? _observedCacheContent;
   Future<void> _notificationMutationQueue = Future.value();
   Future<void> _themeMutationQueue = Future.value();
-  Future<void> _telemetryMutationQueue = Future.value();
   bool _disposed = false;
   MealNotificationAuthorizationStatus? _notificationAuthorizationStatus;
   bool _notificationSyncFailed = false;
@@ -177,6 +179,7 @@ class BapuSettings extends ChangeNotifier {
     MealCacheRevisionSnapshotReader? mealCacheRevisionSnapshotReader,
     NotificationPersistenceRunner? notificationPersistenceRunner,
     TelemetryPreferenceApplier? telemetryPreferenceApplier,
+    TelemetryPlatformAdapter? telemetryPlatformAdapter,
   }) : _notificationScheduleCoordinator =
            notificationScheduleCoordinator ?? NotificationScheduleCoordinator(),
        _requestNotificationPermission =
@@ -198,12 +201,15 @@ class BapuSettings extends ChangeNotifier {
            notificationPersistenceRunner ?? _defaultNotificationPersistence,
        _applyTelemetryPreference =
            telemetryPreferenceApplier ?? applyDefaultTelemetryPreference,
+       _telemetryPlatformAdapter =
+           telemetryPlatformAdapter ?? defaultTelemetryPlatformAdapter,
        _allergy = _loadAllergy(_prefs),
        _notification = loadNotificationSettings(_prefs),
        _themeMode = _loadThemeMode(_prefs),
        _snowfallEnabled = _prefs.getBool(StorageKeys.snowfallEnabled),
        _telemetryEnabled = loadTelemetryEnabled(_prefs),
        _locale = initialLocale ?? loadAppLocale(_prefs) {
+    setTelemetryCollectionPreference(_telemetryEnabled);
     // 기존 설치에서 저장한 화면 모드도 첫 실행 때 위젯에 전달한다.
     unawaited(_syncThemeMode(_themeMode, persist: false));
     if (_notificationPlatform != MealNotificationPlatform.unsupported) {
@@ -875,36 +881,83 @@ class BapuSettings extends ChangeNotifier {
   // --- 개인정보(사용 통계 및 오류 보고) ---
 
   /// 사용 통계·오류 보고 수집 허용 여부를 변경한다.
-  /// 끄는 경우 즉시 수집을 중단하고 기기 내 분석 데이터·식별자 및 미전송 오류 보고를 삭제한다.
-  Future<bool> setTelemetryEnabled(bool enabled) {
-    final queued = _telemetryMutationQueue.then<bool>((_) async {
-      if (_disposed || _telemetryEnabled == enabled) return true;
-      _telemetryUpdating = true;
-      notifyListeners();
-      try {
-        final written = await _prefs.setBool(
-          StorageKeys.telemetryEnabled,
-          enabled,
-        );
-        if (!written) {
-          throw StateError('Telemetry preference write failed');
-        }
-        _telemetryEnabled = enabled;
-        setTelemetryCollectionPreference(enabled);
-        if (!_disposed) notifyListeners();
-        return await _applyTelemetryPreference(
-          enabled: enabled,
-          clearData: !enabled,
-        );
-      } catch (error, stackTrace) {
-        debugPrint('[BapU] telemetry preference update failed: $error');
-        debugPrintStack(stackTrace: stackTrace);
+  /// 끄는 경우 즉시 수집을 중단하고 기기 내 분석 데이터·식별자 및 미전송 오류 보고(Web은 쿠키)를 삭제한다.
+  /// 저장·적용이 실패하면 켜기/끄기 모두 이전 상태로 롤백해 UI와 저장 상태를 일치시킨다.
+  Future<bool> setTelemetryEnabled(bool enabled) => _enqueueTelemetry(() async {
+    if (_disposed) return false;
+    if (_telemetryEnabled == enabled) return true;
+    final previous = _telemetryEnabled;
+    var persistedNewValue = false;
+    _telemetryUpdating = true;
+    notifyListeners();
+    try {
+      final written = await saveTelemetryEnabled(_prefs, enabled);
+      if (!written) {
         return false;
-      } finally {
-        _telemetryUpdating = false;
-        if (!_disposed) notifyListeners();
       }
+      persistedNewValue = true;
+      setTelemetryCollectionPreference(enabled);
+      final applied = await _applyTelemetryPreference(
+        enabled: enabled,
+        clearData: !enabled,
+      );
+      if (!applied) {
+        await _rollbackTelemetryPreference(previous);
+        return false;
+      }
+      _telemetryEnabled = enabled;
+      setTelemetryCollectionPreference(enabled);
+      return true;
+    } catch (error, stackTrace) {
+      if (persistedNewValue) {
+        await _rollbackTelemetryPreference(previous);
+      }
+      debugPrint('[BapU] telemetry preference update failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      return false;
+    } finally {
+      _telemetryUpdating = false;
+      if (!_disposed) notifyListeners();
+    }
+  });
+
+  Future<void> _rollbackTelemetryPreference(bool previous) async {
+    setTelemetryCollectionPreference(previous);
+    try {
+      final reverted = await saveTelemetryEnabled(_prefs, previous);
+      if (!reverted) {
+        debugPrint('[BapU] telemetry preference rollback returned false');
+      }
+    } catch (error, stackTrace) {
+      debugPrint('[BapU] telemetry preference rollback failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+  }
+
+  /// 앱 첫 프레임 이후 Web Analytics 초기화를 텔레메트리 직렬화 큐 안에서 실행한다.
+  /// 초기 로딩 도중 사용자가 opt-out해도 두 작업이 경합하지 않도록 같은 큐를 사용한다.
+  Future<void> startWebTelemetryOnLaunch({
+    bool isWeb = kIsWeb,
+    bool isReleaseMode = kReleaseMode,
+  }) async {
+    if (!isWeb) return;
+    if (!_telemetryEnabled) {
+      // 사용자가 수집을 끈 경우 Web SDK를 초기화하지 않고 차단 플래그만 세운다.
+      _telemetryPlatformAdapter.setWebDisabledFlag(
+        _telemetryPlatformAdapter.webMeasurementId,
+        disabled: true,
+      );
+      return;
+    }
+    if (!isReleaseMode) return;
+    await _enqueueTelemetry(() async {
+      if (_disposed || !_telemetryEnabled) return;
+      await initializeWebAnalytics(adapter: _telemetryPlatformAdapter);
     });
+  }
+
+  Future<T> _enqueueTelemetry<T>(Future<T> Function() action) {
+    final queued = _telemetryMutationQueue.then<T>((_) => action());
     _telemetryMutationQueue = queued.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},
@@ -915,6 +968,7 @@ class BapuSettings extends ChangeNotifier {
   // --- 전체 초기화 ---
 
   void resetAll() {
+    // 개인정보(수집 허용) 설정은 언어 설정과 마찬가지로 초기화 대상에서 제외한다.
     _allergy = _allergy.reset();
     unawaited(_prefs.setStringList(StorageKeys.allergenIds, []));
     unawaited(setThemeMode(ThemeMode.system));

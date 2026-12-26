@@ -710,7 +710,7 @@ abstract class AppLocalizations {
   /// No description provided for @telemetryWebSettingSubtitle.
   ///
   /// In ko, this message translates to:
-  /// **'끄면 수집을 중단하고 브라우저의 분석 쿠키와 저장 데이터를 삭제합니다.'**
+  /// **'끄면 수집을 중단하고 브라우저의 분석 쿠키를 삭제합니다.'**
   String get telemetryWebSettingSubtitle;
 
   /// No description provided for @telemetryDisabledNotice.
@@ -722,7 +722,7 @@ abstract class AppLocalizations {
   /// No description provided for @telemetryWebDisabledNotice.
   ///
   /// In ko, this message translates to:
-  /// **'수집을 중단하고 브라우저 내 분석 데이터를 삭제했습니다. 이미 전송된 기록은 보관 기간 후 자동 삭제됩니다.'**
+  /// **'수집을 중단하고 브라우저의 분석 쿠키를 삭제했습니다. 이미 전송된 기록은 보관 기간 후 자동 삭제됩니다.'**
   String get telemetryWebDisabledNotice;
 
   /// No description provided for @telemetryUpdateFailed.

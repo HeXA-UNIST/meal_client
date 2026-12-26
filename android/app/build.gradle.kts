@@ -71,7 +71,10 @@ flutter {
 
 
 dependencies {
-    implementation(platform("com.google.firebase:firebase-bom:${rootProject.project(":firebase_core").findProperty("FirebaseSDKVersion")}"))
+    val firebaseSdkVersion = requireNotNull(
+        rootProject.project(":firebase_core").findProperty("FirebaseSDKVersion")
+    ) { "Missing FirebaseSDKVersion property on :firebase_core" }
+    implementation(platform("com.google.firebase:firebase-bom:$firebaseSdkVersion"))
     implementation("com.google.firebase:firebase-crashlytics")
     implementation("com.google.firebase:firebase-crashlytics-ndk")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")

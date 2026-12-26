@@ -3,6 +3,7 @@ package pro.hexa.meal.meal_client
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
+import android.util.Log
 import java.io.File
 import java.util.Calendar
 import java.util.Locale
@@ -21,7 +22,10 @@ object BapUWidgetMealRepository {
             dayType = dayType,
             mealOfDay = mealOfDay,
             languageCode = languageCode,
-            onCacheFailure = ::reportWidgetCacheFailure,
+            onCacheFailure = {
+                Log.e("BapUWidgetMealRepository", "meal cache read failed", it)
+                reportWidgetCacheFailure(it)
+            },
         ) ?: WidgetMealData.empty(mealOfDay)
         // 한 render pass가 같은 시각과 같은 info.json 해석을 공유하도록 여기서 한 번만 계산한다.
         // responsive RemoteViews의 size별 렌더가 다시 파일을 읽지 않게 한다.

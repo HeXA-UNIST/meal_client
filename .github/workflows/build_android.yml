@@ -173,14 +173,6 @@ jobs:
         shell: bash
         working-directory: .
 
-      - name: Upload APK
-        if: ${{ !inputs.ci && (inputs.format == 'apk' || inputs.format == 'both') }}
-        uses: actions/upload-artifact@v7
-        with:
-          archive: false
-          path: ./build/app/outputs/flutter-apk/app-release-${{ steps.version.outputs.value }}.apk
-          if-no-files-found: error
-
       - name: Build App Bundle
         if: ${{ !inputs.ci && (inputs.format == 'aab' || inputs.format == 'both') }}
         env:
@@ -196,6 +188,14 @@ jobs:
         run: ./gradlew app:uploadCrashlyticsSymbolFileRelease
         shell: bash
         working-directory: ./android
+
+      - name: Upload APK
+        if: ${{ !inputs.ci && (inputs.format == 'apk' || inputs.format == 'both') }}
+        uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ./build/app/outputs/flutter-apk/app-release-${{ steps.version.outputs.value }}.apk
+          if-no-files-found: error
 
       - name: Upload App Bundle
         if: ${{ !inputs.ci && (inputs.format == 'aab' || inputs.format == 'both') }}

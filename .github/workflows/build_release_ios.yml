@@ -182,6 +182,39 @@ jobs:
         shell: bash
         working-directory: .
 
+      - name: Verify iOS release Analytics ADID exclusion and Firebase plist
+        if: ${{ !inputs.ci }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_dir="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
+          test -f "$app_dir/Runner"
+          for bin in "$app_dir/Runner" "$app_dir"/*.dylib; do
+            [ -f "$bin" ] || continue
+            if file "$bin" | grep -q 'Mach-O' && otool -L "$bin" | grep -q 'AdSupport'; then
+              echo "오류: $bin에 AdSupport 프레임워크가 링크되어 있습니다." >&2
+              exit 1
+            fi
+          done
+          if [ -d "$app_dir/Frameworks" ]; then
+            while IFS= read -r -d '' bin; do
+              if file "$bin" | grep -q 'Mach-O' && otool -L "$bin" | grep -q 'AdSupport'; then
+                echo "오류: $bin에 AdSupport 프레임워크가 링크되어 있습니다." >&2
+                exit 1
+              fi
+            done < <(find "$app_dir/Frameworks" -type f -print0)
+          fi
+          python3 - "$app_dir/Info.plist" <<'PY'
+          import plistlib, sys
+          d = plistlib.load(open(sys.argv[1], "rb"))
+          for k, expected in (
+              ("FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED", False),
+              ("FirebaseCrashlyticsCollectionEnabled", True),
+          ):
+              v = d.get(k)
+              assert type(v) is bool and v is expected, f"{k}: expected {expected}, got {v!r}"
+          PY
+
       - name: Upload IPA
         if: ${{ !inputs.ci }}
         uses: actions/upload-artifact@v7

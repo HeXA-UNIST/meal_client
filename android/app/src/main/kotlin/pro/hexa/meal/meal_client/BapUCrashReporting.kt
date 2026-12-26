@@ -1,5 +1,6 @@
 package pro.hexa.meal.meal_client
 
+import android.util.Log
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 
 internal fun reportNativeNonFatal(error: Throwable) {
@@ -12,5 +13,7 @@ internal fun reportNativeNonFatal(error: Throwable) {
         if (crashlytics.isCrashlyticsCollectionEnabled) {
             crashlytics.recordException(error)
         }
+    }.onFailure {
+        Log.w("BapUCrashReporting", "Crashlytics report failed", it)
     }
 }

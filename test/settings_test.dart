@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_client/core/constants.dart';
+import 'package:meal_client/core/telemetry/telemetry.dart';
 import 'package:meal_client/domain/meal.dart';
 import 'package:meal_client/features/meal/meal_cache.dart';
 import 'package:meal_client/features/meal/meal_refresh_service.dart';
@@ -99,6 +100,7 @@ void main() {
       for (final settings in settingsToDispose) {
         settings.dispose();
       }
+      resetTelemetrySessionState();
     });
 
     test('기본값으로 초기화', () async {
@@ -807,7 +809,138 @@ void main() {
       expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
       expect(calls, [(false, true), (true, false)]);
     });
+
+    test('개인정보 설정 적용이 실패하거나 예외가 나면 켜기·끄기 모두 이전 상태로 롤백해 재시도할 수 있다', () async {
+      var attempt = 0;
+      final calls = <(bool, bool)>[];
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settings = BapuSettings(
+        prefs,
+        notificationPlatform: MealNotificationPlatform.unsupported,
+        telemetryPreferenceApplier:
+            ({required bool enabled, required bool clearData}) async {
+              calls.add((enabled, clearData));
+              attempt++;
+              if (attempt == 1 || attempt == 4) return false;
+              if (attempt == 2 || attempt == 5) throw StateError('apply boom');
+              return true;
+            },
+      );
+      settingsToDispose.add(settings);
+
+      // ON -> OFF 실패(false/예외) 시 이전 상태(true)로 롤백된다.
+      expect(await settings.setTelemetryEnabled(false), isFalse);
+      expect(settings.telemetryEnabled, isTrue);
+      expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
+      expect(isTelemetryCollectionEnabled, isTrue);
+
+      expect(await settings.setTelemetryEnabled(false), isFalse);
+      expect(settings.telemetryEnabled, isTrue);
+      expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
+      expect(isTelemetryCollectionEnabled, isTrue);
+
+      expect(await settings.setTelemetryEnabled(false), isTrue);
+      expect(settings.telemetryEnabled, isFalse);
+      expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
+      expect(isTelemetryCollectionEnabled, isFalse);
+
+      // OFF -> ON 실패(false/예외) 시 이전 상태(false)로 롤백된다.
+      expect(await settings.setTelemetryEnabled(true), isFalse);
+      expect(settings.telemetryEnabled, isFalse);
+      expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
+      expect(isTelemetryCollectionEnabled, isFalse);
+
+      expect(await settings.setTelemetryEnabled(true), isFalse);
+      expect(settings.telemetryEnabled, isFalse);
+      expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
+      expect(isTelemetryCollectionEnabled, isFalse);
+
+      expect(await settings.setTelemetryEnabled(true), isTrue);
+      expect(settings.telemetryEnabled, isTrue);
+      expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
+      expect(isTelemetryCollectionEnabled, isTrue);
+      expect(calls, [
+        (false, true),
+        (false, true),
+        (false, true),
+        (true, false),
+        (true, false),
+        (true, false),
+      ]);
+    });
+
+    test('Web 시작 초기화 도중 opt-out하면 직렬화 큐로 경합을 막아 수집이 다시 켜지지 않는다', () async {
+      final initStarted = Completer<void>();
+      final initCompleter = Completer<void>();
+      final adapter = _BlockingWebTelemetryAdapter(
+        onInitialize: () async {
+          initStarted.complete();
+          await initCompleter.future;
+        },
+      );
+      final calls = <(bool, bool)>[];
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settings = BapuSettings(
+        prefs,
+        notificationPlatform: MealNotificationPlatform.unsupported,
+        telemetryPlatformAdapter: adapter,
+        telemetryPreferenceApplier:
+            ({required bool enabled, required bool clearData}) async {
+              calls.add((enabled, clearData));
+              return true;
+            },
+      );
+      settingsToDispose.add(settings);
+
+      final launchFuture = settings.startWebTelemetryOnLaunch(
+        isWeb: true,
+        isReleaseMode: true,
+      );
+      await initStarted.future;
+
+      final optOutFuture = settings.setTelemetryEnabled(false);
+      // opt-out이 아직 실행되기 전에 초기화가 끝나도 이후에 opt-out이 순서대로 실행된다.
+      initCompleter.complete();
+      await Future.wait([launchFuture, optOutFuture]);
+
+      expect(settings.telemetryEnabled, isFalse);
+      expect(isTelemetryCollectionEnabled, isFalse);
+      expect(calls, [(false, true)]);
+      expect(adapter.analyticsCollectionEnabled, isTrue);
+    });
   });
+}
+
+class _BlockingWebTelemetryAdapter extends Fake
+    implements TelemetryPlatformAdapter {
+  _BlockingWebTelemetryAdapter({required this.onInitialize});
+
+  final Future<void> Function() onInitialize;
+  bool? analyticsCollectionEnabled;
+
+  @override
+  Future<Object?> initializeApp() async {
+    await onInitialize();
+    return null;
+  }
+
+  @override
+  void markWebAnalyticsInitialized() {}
+
+  @override
+  Future<bool> isAnalyticsSupported() async => true;
+
+  @override
+  Future<void> setAnalyticsConsent({
+    required bool analyticsStorageGranted,
+  }) async {}
+
+  @override
+  Future<void> setAnalyticsCollectionEnabled(bool enabled) async {
+    analyticsCollectionEnabled = enabled;
+  }
 }
 
 Future<void> _waitUntil(bool Function() condition) async {

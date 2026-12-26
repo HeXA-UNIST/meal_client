@@ -340,7 +340,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get telemetryWebSettingSubtitle =>
-      'Turning this off stops collection and deletes browser analytics cookies and stored data.';
+      'Turning this off stops collection and deletes browser analytics cookies.';
 
   @override
   String get telemetryDisabledNotice =>
@@ -348,7 +348,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get telemetryWebDisabledNotice =>
-      'Collection stopped and browser analytics data was deleted. Previously sent records expire automatically.';
+      'Collection stopped and browser analytics cookies were deleted. Previously sent records expire automatically.';
 
   @override
   String get telemetryUpdateFailed =>

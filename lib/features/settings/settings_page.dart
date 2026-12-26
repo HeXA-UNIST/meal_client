@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:meal_client/core/analytics.dart';
+import 'package:meal_client/core/telemetry/analytics.dart';
 import 'package:meal_client/core/constants.dart';
 import 'package:meal_client/features/home/snowfall.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
@@ -310,6 +310,32 @@ class _TelemetryTile extends StatelessWidget {
     final switchTile = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
         ? SwitchListTile.adaptive
         : SwitchListTile.new;
+
+    void showResultSnackBar(bool applied, {required bool nextEnabled}) {
+      if (!context.mounted) return;
+      final currentL10n = AppLocalizations.of(context)!;
+      final messenger = ScaffoldMessenger.of(context);
+      if (!applied) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(currentL10n.telemetryUpdateFailed)),
+          );
+      } else if (!nextEnabled) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                kIsWeb
+                    ? currentL10n.telemetryWebDisabledNotice
+                    : currentL10n.telemetryDisabledNotice,
+              ),
+            ),
+          );
+      }
+    }
+
     return switchTile(
       title: Text(
         kIsWeb ? l10n.telemetryWebSettingTitle : l10n.telemetrySettingTitle,
@@ -324,30 +350,10 @@ class _TelemetryTile extends StatelessWidget {
       onChanged: isUpdating
           ? null
           : (value) async {
-              final ok = await context.read<BapuSettings>().setTelemetryEnabled(
-                value,
-              );
-              if (!context.mounted) return;
-              final messenger = ScaffoldMessenger.of(context);
-              if (!ok) {
-                messenger
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(
-                    SnackBar(content: Text(l10n.telemetryUpdateFailed)),
-                  );
-              } else if (!value) {
-                messenger
-                  ..hideCurrentSnackBar()
-                  ..showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        kIsWeb
-                            ? l10n.telemetryWebDisabledNotice
-                            : l10n.telemetryDisabledNotice,
-                      ),
-                    ),
-                  );
-              }
+              final applied = await context
+                  .read<BapuSettings>()
+                  .setTelemetryEnabled(value);
+              showResultSnackBar(applied, nextEnabled: value);
             },
     );
   }

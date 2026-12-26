@@ -1,243 +1,358 @@
+import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
+
+import 'package:flutter/foundation.dart' show FlutterError, FlutterErrorDetails;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:meal_client/core/telemetry.dart';
+import 'package:meal_client/core/telemetry/analytics.dart';
+import 'package:meal_client/core/telemetry/telemetry.dart';
+
+class _FakeTelemetryAdapter extends TelemetryPlatformAdapter {
+  _FakeTelemetryAdapter({
+    this.initialized = true,
+    this.initializeSucceeds = true,
+    this.webAnalyticsInitialized = false,
+    this.crashlyticsCollectionEnabled = false,
+    this.onSetAnalyticsConsent,
+    this.onSetAnalyticsCollection,
+    this.onResetAnalyticsData,
+    this.onSetCrashlyticsCollection,
+    this.onIsAnalyticsSupported,
+  });
+
+  bool initialized;
+  final bool initializeSucceeds;
+  bool webAnalyticsInitialized;
+  bool? analyticsConsentGranted;
+  bool? analyticsCollectionEnabled;
+  int analyticsResetCount = 0;
+  bool crashlyticsCollectionEnabled;
+  int unsentReportsDeleted = 0;
+  bool deletedWhileCrashlyticsDisabled = false;
+  bool? handlersInstalled;
+  final List<(String?, bool)> webDisabledFlags = [];
+  int webDataCleared = 0;
+  int initializeCount = 0;
+  int isSupportedCount = 0;
+
+  final Future<void> Function(bool granted)? onSetAnalyticsConsent;
+  final Future<void> Function(bool enabled)? onSetAnalyticsCollection;
+  final Future<void> Function()? onResetAnalyticsData;
+  final Future<void> Function(bool enabled)? onSetCrashlyticsCollection;
+  final Future<bool> Function()? onIsAnalyticsSupported;
+
+  @override
+  String? get webMeasurementId => 'G-TEST';
+  @override
+  bool hasInitializedApp() => initialized;
+  @override
+  Future<Object?> initializeApp() async {
+    initializeCount++;
+    if (initializeSucceeds) initialized = true;
+    return null;
+  }
+
+  @override
+  bool hasInitializedWebAnalytics() => webAnalyticsInitialized;
+  @override
+  void markWebAnalyticsInitialized() => webAnalyticsInitialized = true;
+  @override
+  Future<bool> isAnalyticsSupported() async {
+    isSupportedCount++;
+    if (onIsAnalyticsSupported != null) return onIsAnalyticsSupported!();
+    return true;
+  }
+
+  @override
+  Future<void> setAnalyticsConsent({
+    required bool analyticsStorageGranted,
+  }) async {
+    await onSetAnalyticsConsent?.call(analyticsStorageGranted);
+    analyticsConsentGranted = analyticsStorageGranted;
+  }
+
+  @override
+  Future<void> setAnalyticsCollectionEnabled(bool enabled) async {
+    await onSetAnalyticsCollection?.call(enabled);
+    analyticsCollectionEnabled = enabled;
+  }
+
+  @override
+  Future<void> resetAnalyticsData() async {
+    analyticsResetCount++;
+    await onResetAnalyticsData?.call();
+  }
+
+  @override
+  Future<void> setCrashlyticsCollectionEnabled(bool enabled) async {
+    await onSetCrashlyticsCollection?.call(enabled);
+    crashlyticsCollectionEnabled = enabled;
+  }
+
+  @override
+  Future<void> deleteUnsentCrashlyticsReports() async {
+    unsentReportsDeleted++;
+    deletedWhileCrashlyticsDisabled = !crashlyticsCollectionEnabled;
+  }
+
+  @override
+  void installCrashlyticsHandlers() => handlersInstalled = true;
+  @override
+  void uninstallCrashlyticsHandlers() => handlersInstalled = false;
+  @override
+  void setWebDisabledFlag(String? measurementId, {required bool disabled}) =>
+      webDisabledFlags.add((measurementId, disabled));
+  @override
+  Future<void> clearWebData() async => webDataCleared++;
+}
 
 void main() {
   tearDown(() {
-    setTelemetryCollectionPreference(true);
+    uninstallCrashlyticsErrorHandlers();
+    resetTelemetrySessionState();
   });
 
-  test('모바일 끄기 시 수집 중단 후 데이터 삭제와 Crashlytics 순서를 지킨다', () async {
-    final calls = <String>[];
+  Future<bool> apply(
+    _FakeTelemetryAdapter adapter, {
+    required bool enabled,
+    bool clearData = false,
+    bool isWeb = false,
+    bool isReleaseMode = true,
+  }) => applyTelemetryPreference(
+    enabled: enabled,
+    clearData: clearData,
+    isWeb: isWeb,
+    isReleaseMode: isReleaseMode,
+    adapter: adapter,
+  );
 
-    final ok = await applyTelemetryPreference(
-      enabled: false,
-      clearData: true,
-      isWeb: false,
-      isReleaseMode: true,
-      hasInitializedApp: () => true,
-      initializeApp: () async => calls.add('init'),
-      isAnalyticsSupported: () async => true,
-      setAnalyticsConsent: ({required analyticsStorageGranted}) async {
-        calls.add('analytics_consent:$analyticsStorageGranted');
-      },
-      setAnalyticsCollectionEnabled: (value) async {
-        calls.add('analytics_collection:$value');
-      },
-      resetAnalyticsData: () async => calls.add('analytics_reset'),
-      setCrashlyticsCollectionEnabled: (value) async {
-        calls.add('crashlytics_collection:$value');
-      },
-      deleteUnsentCrashlyticsReports: () async =>
-          calls.add('crashlytics_delete'),
-      installCrashlyticsHandlers: () => calls.add('install_handlers'),
-      uninstallCrashlyticsHandlers: () => calls.add('uninstall_handlers'),
-      setWebDisabledFlag: (id, {required disabled}) =>
-          calls.add('web_flag:$id:$disabled'),
-      clearWebData: () async => calls.add('web_clear'),
-      webMeasurementId: 'G-TEST',
+  test('모바일 초기화는 예외를 격리하고 성공 시 허용·거부 모두 clearData=false로 재조정한다', () async {
+    final calls = <(bool, bool)>[];
+    expect(
+      await initializeMobileFirebaseAndCrashlytics(
+        isWeb: false,
+        isReleaseMode: true,
+        telemetryEnabled: false,
+        initializeApp: () async => throw StateError('init failed'),
+        hasInitializedApp: () => true,
+        reconcileTelemetry: ({required enabled, required clearData}) async {
+          calls.add((enabled, clearData));
+          return true;
+        },
+      ),
+      isFalse,
     );
+    expect(calls, isEmpty);
 
-    expect(ok, isTrue);
-    expect(isTelemetryCollectionEnabled, isFalse);
-    expect(calls, [
-      'uninstall_handlers',
-      'analytics_consent:false',
-      'analytics_collection:false',
-      'analytics_reset',
-      'crashlytics_collection:false',
-      'crashlytics_delete',
-    ]);
-  });
-
-  test('Analytics 삭제가 실패해도 Crashlytics 비활성화와 삭제를 계속 수행한다', () async {
-    final calls = <String>[];
-
-    final ok = await applyTelemetryPreference(
-      enabled: false,
-      clearData: true,
-      isWeb: false,
-      isReleaseMode: true,
-      hasInitializedApp: () => true,
-      initializeApp: () async => null,
-      isAnalyticsSupported: () async => true,
-      setAnalyticsConsent: ({required analyticsStorageGranted}) async {},
-      setAnalyticsCollectionEnabled: (value) async {},
-      resetAnalyticsData: () async => throw StateError('reset failed'),
-      setCrashlyticsCollectionEnabled: (value) async {
-        calls.add('crashlytics_collection:$value');
-      },
-      deleteUnsentCrashlyticsReports: () async =>
-          calls.add('crashlytics_delete'),
-      installCrashlyticsHandlers: () {},
-      uninstallCrashlyticsHandlers: () => calls.add('uninstall_handlers'),
-      setWebDisabledFlag: (id, {required disabled}) {},
-      clearWebData: () async {},
-      webMeasurementId: 'G-TEST',
-    );
-
-    expect(ok, isFalse);
-    expect(isTelemetryCollectionEnabled, isFalse);
-    expect(calls, [
-      'uninstall_handlers',
-      'crashlytics_collection:false',
-      'crashlytics_delete',
-    ]);
-  });
-
-  test('모바일 Debug/Profile에서는 켜더라도 Crashlytics 수집을 활성화하지 않는다', () async {
-    final calls = <String>[];
-
-    final ok = await applyTelemetryPreference(
-      enabled: true,
-      clearData: false,
-      isWeb: false,
-      isReleaseMode: false,
-      hasInitializedApp: () => true,
-      initializeApp: () async => null,
-      isAnalyticsSupported: () async => true,
-      setAnalyticsConsent: ({required analyticsStorageGranted}) async {
-        calls.add('analytics_consent:$analyticsStorageGranted');
-      },
-      setAnalyticsCollectionEnabled: (value) async {
-        calls.add('analytics_collection:$value');
-      },
-      resetAnalyticsData: () async => calls.add('analytics_reset'),
-      setCrashlyticsCollectionEnabled: (value) async {
-        calls.add('crashlytics_collection:$value');
-      },
-      deleteUnsentCrashlyticsReports: () async =>
-          calls.add('crashlytics_delete'),
-      installCrashlyticsHandlers: () => calls.add('install_handlers'),
-      uninstallCrashlyticsHandlers: () => calls.add('uninstall_handlers'),
-      setWebDisabledFlag: (id, {required disabled}) {},
-      clearWebData: () async {},
-      webMeasurementId: 'G-TEST',
-    );
-
-    expect(ok, isTrue);
-    expect(isTelemetryCollectionEnabled, isTrue);
-    expect(calls, [
-      'analytics_consent:true',
-      'analytics_collection:true',
-      'crashlytics_collection:false',
-      'uninstall_handlers',
-    ]);
-  });
-
-  test('모바일 Release에서 켜면 Analytics와 Crashlytics 및 오류 처리기를 모두 활성화한다', () async {
-    final calls = <String>[];
-
-    final ok = await applyTelemetryPreference(
-      enabled: true,
-      clearData: false,
-      isWeb: false,
-      isReleaseMode: true,
-      hasInitializedApp: () => true,
-      initializeApp: () async => null,
-      isAnalyticsSupported: () async => true,
-      setAnalyticsConsent: ({required analyticsStorageGranted}) async {
-        calls.add('analytics_consent:$analyticsStorageGranted');
-      },
-      setAnalyticsCollectionEnabled: (value) async {
-        calls.add('analytics_collection:$value');
-      },
-      resetAnalyticsData: () async {},
-      setCrashlyticsCollectionEnabled: (value) async {
-        calls.add('crashlytics_collection:$value');
-      },
-      deleteUnsentCrashlyticsReports: () async {},
-      installCrashlyticsHandlers: () => calls.add('install_handlers'),
-      uninstallCrashlyticsHandlers: () => calls.add('uninstall_handlers'),
-      setWebDisabledFlag: (id, {required disabled}) {},
-      clearWebData: () async {},
-      webMeasurementId: 'G-TEST',
-    );
-
-    expect(ok, isTrue);
-    expect(calls, [
-      'analytics_consent:true',
-      'analytics_collection:true',
-      'crashlytics_collection:true',
-      'install_handlers',
-    ]);
+    for (final enabled in [true, false]) {
+      expect(
+        await initializeMobileFirebaseAndCrashlytics(
+          isWeb: false,
+          isReleaseMode: true,
+          telemetryEnabled: enabled,
+          initializeApp: () async => Object(),
+          hasInitializedApp: () => true,
+          reconcileTelemetry: ({required enabled, required clearData}) async {
+            calls.add((enabled, clearData));
+            return true;
+          },
+        ),
+        isTrue,
+      );
+    }
+    expect(calls, [(true, false), (false, false)]);
   });
 
   test(
-    'Web 끄기 시 차단 플래그와 브라우저 정리를 수행하고 resetAnalyticsData와 Crashlytics는 호출하지 않는다',
+    '모바일 끄기 시 미초기화 복구, Analytics 단계별 실패 격리, Crashlytics 순서 불변식을 지킨다',
     () async {
-      final calls = <String>[];
+      final uninitFail = _FakeTelemetryAdapter(
+        initialized: false,
+        initializeSucceeds: false,
+      );
+      expect(await apply(uninitFail, enabled: false, clearData: true), isFalse);
+      expect(uninitFail.initializeCount, 1);
+      expect(uninitFail.analyticsResetCount, 0);
+      expect(uninitFail.unsentReportsDeleted, 0);
 
-      final disableOk = await applyTelemetryPreference(
-        enabled: false,
-        clearData: true,
-        isWeb: true,
-        isReleaseMode: true,
+      final partialFail = _FakeTelemetryAdapter(
+        crashlyticsCollectionEnabled: true,
+        onSetAnalyticsConsent: (_) async => throw StateError('consent'),
+        onSetAnalyticsCollection: (_) async => throw StateError('collection'),
+        onResetAnalyticsData: () async => throw StateError('reset'),
+      );
+      expect(
+        await apply(partialFail, enabled: false, clearData: true),
+        isFalse,
+      );
+      expect(partialFail.handlersInstalled, isFalse);
+      expect(partialFail.analyticsResetCount, 1);
+      expect(partialFail.crashlyticsCollectionEnabled, isFalse);
+      expect(partialFail.unsentReportsDeleted, 1);
+      expect(partialFail.deletedWhileCrashlyticsDisabled, isTrue);
+
+      final crashDisableFail = _FakeTelemetryAdapter(
+        crashlyticsCollectionEnabled: true,
+        onSetCrashlyticsCollection: (_) async => throw StateError('disable'),
+      );
+      expect(
+        await apply(crashDisableFail, enabled: false, clearData: true),
+        isFalse,
+      );
+      expect(crashDisableFail.unsentReportsDeleted, 0);
+
+      // clearData=false인 다음 실행 재조정에서도 미전송 Crashlytics 보고 삭제를 수행한다.
+      final nextLaunch = _FakeTelemetryAdapter(
+        crashlyticsCollectionEnabled: false,
+      );
+      expect(await apply(nextLaunch, enabled: false), isTrue);
+      expect(nextLaunch.analyticsResetCount, 0);
+      expect(nextLaunch.unsentReportsDeleted, 1);
+      expect(nextLaunch.deletedWhileCrashlyticsDisabled, isTrue);
+    },
+  );
+
+  test('모바일 켜기는 Debug/Profile에서 비활성화하고 Release에서만 활성화한다', () async {
+    final debugAdapter = _FakeTelemetryAdapter(
+      crashlyticsCollectionEnabled: true,
+    );
+    expect(
+      await apply(debugAdapter, enabled: true, isReleaseMode: false),
+      isTrue,
+    );
+    expect(debugAdapter.handlersInstalled, isFalse);
+    expect(debugAdapter.analyticsConsentGranted, isFalse);
+    expect(debugAdapter.analyticsCollectionEnabled, isFalse);
+    expect(debugAdapter.crashlyticsCollectionEnabled, isFalse);
+
+    final releaseAdapter = _FakeTelemetryAdapter();
+    expect(await apply(releaseAdapter, enabled: true), isTrue);
+    expect(releaseAdapter.analyticsConsentGranted, isTrue);
+    expect(releaseAdapter.analyticsCollectionEnabled, isTrue);
+    expect(releaseAdapter.crashlyticsCollectionEnabled, isTrue);
+    expect(releaseAdapter.handlersInstalled, isTrue);
+  });
+
+  test('Web은 미초기화 opt-out 시 지연 생성을 피하고 초기화 후 쿠키 정리·켜기만 수행한다', () async {
+    final uninitWeb = _FakeTelemetryAdapter(webAnalyticsInitialized: false);
+    expect(
+      await apply(uninitWeb, enabled: false, clearData: true, isWeb: true),
+      isTrue,
+    );
+    expect(uninitWeb.webDisabledFlags, [('G-TEST', true)]);
+    expect(uninitWeb.isSupportedCount, 0);
+    expect(uninitWeb.analyticsConsentGranted, isNull);
+    expect(uninitWeb.webDataCleared, 1);
+
+    final web = _FakeTelemetryAdapter(webAnalyticsInitialized: true);
+    expect(
+      await apply(web, enabled: false, clearData: true, isWeb: true),
+      isTrue,
+    );
+    expect(web.analyticsConsentGranted, isFalse);
+    expect(web.analyticsCollectionEnabled, isFalse);
+    expect(web.analyticsResetCount, 0);
+    expect(web.unsentReportsDeleted, 0);
+    expect(web.webDataCleared, 1);
+
+    expect(await apply(web, enabled: true, isWeb: true), isTrue);
+    expect(web.webDisabledFlags.last, ('G-TEST', false));
+    expect(web.analyticsConsentGranted, isTrue);
+    expect(web.analyticsCollectionEnabled, isTrue);
+
+    final failSupportWeb = _FakeTelemetryAdapter(
+      webAnalyticsInitialized: true,
+      onIsAnalyticsSupported: () async => throw StateError('support fail'),
+    );
+    expect(await apply(failSupportWeb, enabled: true, isWeb: true), isFalse);
+    expect(failSupportWeb.webDisabledFlags.last, ('G-TEST', true));
+  });
+
+  test('bapuAnalyticsCookieNames는 BapU 전용 접두사와 측정 ID 쿠키만 포함한다', () {
+    final cookies = bapuAnalyticsCookieNames(measurementId: 'G-K3448XSP5T');
+    expect(cookies.hostOnlyNames, {
+      'bapu_ga',
+      'bapu__ga',
+      'bapu_ga_K3448XSP5T',
+      'bapu__ga_K3448XSP5T',
+    });
+    expect(cookies.legacyDomainNames, {'_ga_K3448XSP5T'});
+  });
+
+  test('Crashlytics 전역 오류 처리기 등록·해제는 멱등하며 외부 교체 처리기를 보존한다', () {
+    final origFlutter = FlutterError.onError;
+    final origPlatform = PlatformDispatcher.instance.onError;
+    void sentinelFlutter(FlutterErrorDetails _) {}
+    void otherFlutter(FlutterErrorDetails _) {}
+    bool sentinelPlatform(Object _, StackTrace _) => false;
+    bool otherPlatform(Object _, StackTrace _) => true;
+    FlutterError.onError = sentinelFlutter;
+    PlatformDispatcher.instance.onError = sentinelPlatform;
+
+    try {
+      installCrashlyticsErrorHandlers();
+      final installedFlutter = FlutterError.onError;
+      final installedPlatform = PlatformDispatcher.instance.onError;
+      installCrashlyticsErrorHandlers();
+      expect(FlutterError.onError, same(installedFlutter));
+      expect(PlatformDispatcher.instance.onError, same(installedPlatform));
+
+      uninstallCrashlyticsErrorHandlers();
+      uninstallCrashlyticsErrorHandlers();
+      expect(FlutterError.onError, same(sentinelFlutter));
+      expect(PlatformDispatcher.instance.onError, same(sentinelPlatform));
+
+      installCrashlyticsErrorHandlers();
+      FlutterError.onError = otherFlutter;
+      PlatformDispatcher.instance.onError = otherPlatform;
+      uninstallCrashlyticsErrorHandlers();
+      expect(FlutterError.onError, same(otherFlutter));
+      expect(PlatformDispatcher.instance.onError, same(otherPlatform));
+    } finally {
+      FlutterError.onError = origFlutter;
+      PlatformDispatcher.instance.onError = origPlatform;
+    }
+  });
+
+  test(
+    'recordUiClick은 opt-out, 비릴리스, Web 미초기화 및 비동기 opt-out 경합 시 전송하지 않는다',
+    () async {
+      final events = <String>[];
+      Future<void> click({
+        bool isWeb = false,
+        bool isReleaseMode = true,
+        bool webInit = true,
+        Future<bool> Function()? isSupported,
+      }) => recordUiClick(
+        UiClickTarget.settings,
+        screen: AnalyticsScreen.home,
+        isWeb: isWeb,
+        isReleaseMode: isReleaseMode,
         hasInitializedApp: () => true,
-        initializeApp: () async => calls.add('init'),
-        isAnalyticsSupported: () async => true,
-        setAnalyticsConsent: ({required analyticsStorageGranted}) async {
-          calls.add('analytics_consent:$analyticsStorageGranted');
-        },
-        setAnalyticsCollectionEnabled: (value) async {
-          calls.add('analytics_collection:$value');
-        },
-        resetAnalyticsData: () async => calls.add('analytics_reset'),
-        setCrashlyticsCollectionEnabled: (value) async {
-          calls.add('crashlytics_collection:$value');
-        },
-        deleteUnsentCrashlyticsReports: () async =>
-            calls.add('crashlytics_delete'),
-        installCrashlyticsHandlers: () => calls.add('install_handlers'),
-        uninstallCrashlyticsHandlers: () => calls.add('uninstall_handlers'),
-        setWebDisabledFlag: (id, {required disabled}) =>
-            calls.add('web_flag:$id:$disabled'),
-        clearWebData: () async => calls.add('web_clear'),
-        webMeasurementId: 'G-TEST',
+        hasInitializedWebAnalytics: () => webInit,
+        isAnalyticsSupported: isSupported,
+        logEvent: (name, _) async => events.add(name),
       );
 
-      expect(disableOk, isTrue);
-      expect(calls, [
-        'web_flag:G-TEST:true',
-        'analytics_consent:false',
-        'analytics_collection:false',
-        'web_clear',
-      ]);
-
-      calls.clear();
-      final enableOk = await applyTelemetryPreference(
-        enabled: true,
-        clearData: false,
+      setTelemetryCollectionPreference(false);
+      await click();
+      setTelemetryCollectionPreference(true);
+      await click(isReleaseMode: false);
+      await click(
         isWeb: true,
-        isReleaseMode: true,
-        hasInitializedApp: () => true,
-        initializeApp: () async => calls.add('init'),
-        isAnalyticsSupported: () async => true,
-        setAnalyticsConsent: ({required analyticsStorageGranted}) async {
-          calls.add('analytics_consent:$analyticsStorageGranted');
-        },
-        setAnalyticsCollectionEnabled: (value) async {
-          calls.add('analytics_collection:$value');
-        },
-        resetAnalyticsData: () async => calls.add('analytics_reset'),
-        setCrashlyticsCollectionEnabled: (value) async {
-          calls.add('crashlytics_collection:$value');
-        },
-        deleteUnsentCrashlyticsReports: () async =>
-            calls.add('crashlytics_delete'),
-        installCrashlyticsHandlers: () => calls.add('install_handlers'),
-        uninstallCrashlyticsHandlers: () => calls.add('uninstall_handlers'),
-        setWebDisabledFlag: (id, {required disabled}) =>
-            calls.add('web_flag:$id:$disabled'),
-        clearWebData: () async => calls.add('web_clear'),
-        webMeasurementId: 'G-TEST',
+        webInit: false,
+        isSupported: () async => fail('초기화 전 isSupported 호출 금지'),
       );
 
-      expect(enableOk, isTrue);
-      expect(calls, [
-        'web_flag:G-TEST:false',
-        'analytics_consent:true',
-        'analytics_collection:true',
-      ]);
+      final pending = Completer<bool>();
+      final race = click(isWeb: true, isSupported: () => pending.future);
+      setTelemetryCollectionPreference(false);
+      pending.complete(true);
+      await race;
+      expect(events, isEmpty);
+
+      setTelemetryCollectionPreference(true);
+      await click();
+      expect(events, ['ui_click']);
     },
   );
 }

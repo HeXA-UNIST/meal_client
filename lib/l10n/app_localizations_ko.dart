@@ -332,8 +332,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get telemetryWebSettingTitle => '사용 통계 수집';
 
   @override
-  String get telemetryWebSettingSubtitle =>
-      '끄면 수집을 중단하고 브라우저의 분석 쿠키와 저장 데이터를 삭제합니다.';
+  String get telemetryWebSettingSubtitle => '끄면 수집을 중단하고 브라우저의 분석 쿠키를 삭제합니다.';
 
   @override
   String get telemetryDisabledNotice =>
@@ -341,7 +340,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get telemetryWebDisabledNotice =>
-      '수집을 중단하고 브라우저 내 분석 데이터를 삭제했습니다. 이미 전송된 기록은 보관 기간 후 자동 삭제됩니다.';
+      '수집을 중단하고 브라우저의 분석 쿠키를 삭제했습니다. 이미 전송된 기록은 보관 기간 후 자동 삭제됩니다.';
 
   @override
   String get telemetryUpdateFailed => '개인정보 설정을 적용하지 못했습니다. 다시 시도해 주세요.';

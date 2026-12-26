@@ -114,6 +114,7 @@
   <script>
     // Analytics가 처음 로드될 때부터 광고 목적의 저장과 활용을 거부한다.
     // 사용자가 수집을 끈 경우에는 analytics_storage도 함께 거부한다.
+    // .hexa.pro 하위 다른 서비스와 쿠키가 충돌하지 않도록 bapu 접두사와 host-only 도메인을 쓴다.
     window.dataLayer = window.dataLayer || [];
     function gtag() { dataLayer.push(arguments); }
     var telemetryOptedOut = false;
@@ -129,6 +130,10 @@
       defaultConsent.analytics_storage = 'denied';
     }
     gtag('consent', 'default', defaultConsent);
+    gtag('set', {
+      cookie_domain: 'none',
+      cookie_prefix: 'bapu'
+    });
 
     window.addEventListener('flutter-first-frame', function () {
       var splash = document.getElementById('web-splash');

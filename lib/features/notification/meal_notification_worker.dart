@@ -1,15 +1,11 @@
 import 'dart:ui';
 
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_crashlytics/firebase_crashlytics.dart';
-import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'package:meal_client/core/constants.dart';
-import 'package:meal_client/core/telemetry.dart';
-import 'package:meal_client/firebase_options.dart';
+import 'package:meal_client/core/telemetry/telemetry.dart';
 import 'package:meal_client/features/info/info_refresh_service.dart';
 import 'package:meal_client/features/meal/meal_background_refresh.dart';
 import 'package:meal_client/features/meal/meal_cache.dart';
@@ -28,11 +24,6 @@ typedef BackgroundCacheRefresh = Future<void> Function();
 const notificationPermissionRecoveryTaskName =
     'bapu_notification_permission_recovery';
 typedef BackgroundNotificationReconcile = Future<void> Function();
-typedef BackgroundErrorReporter = Future<void> Function(
-  String stage,
-  Object error,
-  StackTrace stackTrace,
-);
 typedef BackgroundNotificationSnapshot = ({
   NotificationSettings settings,
   int generation,
@@ -50,7 +41,8 @@ void callbackDispatcher() {
     DartPluginRegistrant.ensureInitialized();
 
     if (taskName == notificationPermissionRecoveryTaskName) {
-      return recoverBackgroundMealNotifications();
+      final reportError = await _createDefaultBackgroundErrorReporter();
+      return recoverBackgroundMealNotifications(reportError: reportError);
     }
     if (taskName == mealRefreshTaskName ||
         taskName == Workmanager.iOSBackgroundTask) {
@@ -58,34 +50,7 @@ void callbackDispatcher() {
       // 예약은 유지하되 KST 00~07시에는 주기 갱신을 성공 처리해 재시도를 피한다.
       // 권한 복구와 이미 예약된 알림·위젯의 시간 경계 갱신에는 적용하지 않는다.
       if (MealTimeConfig.toKst(DateTime.now()).hour < 7) return true;
-      BackgroundErrorReporter? reportError;
-      if (kReleaseMode &&
-          mealNotificationPlatform == MealNotificationPlatform.android) {
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.reload();
-          // 사용자가 수집을 끈 경우 백그라운드 격리체에서도 보고하지 않는다.
-          if (loadTelemetryEnabled(prefs)) {
-            // Workmanager 격리체에는 main의 Firebase 초기화가 적용되지 않는다.
-            await Firebase.initializeApp(
-              options: DefaultFirebaseOptions.currentPlatform,
-            );
-            reportError = (stage, error, stack) =>
-                FirebaseCrashlytics.instance.recordError(
-                  error,
-                  stack,
-                  reason: 'background_$stage',
-                  fatal: false,
-                );
-          }
-        } catch (error, stack) {
-          // 진단 초기화 실패와 무관하게 실제 갱신 작업은 수행한다.
-          debugPrint(
-            '[BapU] background Firebase initialization failed: $error',
-          );
-          debugPrintStack(stackTrace: stack);
-        }
-      }
+      final reportError = await _createDefaultBackgroundErrorReporter();
       return refreshBackgroundMealAndInfoCaches(reportError: reportError);
     }
 
@@ -93,14 +58,33 @@ void callbackDispatcher() {
   });
 }
 
+/// JSON 파싱 예외의 `source`에 응답 원문 조각이 포함될 수 있어
+/// `source`/`offset`만 제거하고 실제 파싱·스키마 오류 메시지는 보존한다.
+@visibleForTesting
+Object sanitizeBackgroundErrorForReporting(Object error) {
+  if (error is InfoCacheWriteException && error.cause is FormatException) {
+    return InfoCacheWriteException(sanitizeErrorForCrashReporting(error.cause));
+  }
+  return sanitizeErrorForCrashReporting(error);
+}
+
+Future<BackgroundErrorReporter?> _createDefaultBackgroundErrorReporter() =>
+    createBackgroundCrashlyticsReporter(
+      isSupportedPlatform:
+          mealNotificationPlatform != MealNotificationPlatform.unsupported,
+      sanitizeError: sanitizeBackgroundErrorForReporting,
+    );
+
 /// 권한 재허용 시 네트워크 요청 없이 저장된 설정과 식단으로 예약을 복구한다.
 Future<bool> recoverBackgroundMealNotifications({
   BackgroundNotificationReconcile? reconcileNotifications,
+  BackgroundErrorReporter? reportError,
 }) async {
   final failure = await _captureBackgroundRefreshFailure(
     'notification permission recovery',
     reconcileNotifications ??
         () => _reconcileNotificationsFromCache(forceReschedule: true),
+    reportError,
   );
   if (failure == null) return true;
   _logBackgroundRefreshFailure(
