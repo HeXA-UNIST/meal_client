@@ -68,6 +68,9 @@ class SettingsPage extends StatelessWidget {
             if (isSnowfallSeason(MealTimeConfig.toKst(DateTime.now())))
               _SnowfallTile(),
             const _SectionDivider(),
+            _SectionHeader(l10n.privacy),
+            _TelemetryTile(),
+            const _SectionDivider(),
             _SectionHeader(l10n.about),
             _ExternalLinkTile(
               title: l10n.termsOfService,
@@ -290,6 +293,62 @@ class _SnowfallTile extends StatelessWidget {
       value: enabled,
       onChanged: context.read<BapuSettings>().setSnowfallEnabled,
       activeTrackColor: Theme.of(context).colorScheme.primary,
+    );
+  }
+}
+
+class _TelemetryTile extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final enabled = context.select<BapuSettings, bool>(
+      (settings) => settings.telemetryEnabled,
+    );
+    final isUpdating = context.select<BapuSettings, bool>(
+      (settings) => settings.isTelemetryUpdating,
+    );
+    final switchTile = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+        ? SwitchListTile.adaptive
+        : SwitchListTile.new;
+    return switchTile(
+      title: Text(
+        kIsWeb ? l10n.telemetryWebSettingTitle : l10n.telemetrySettingTitle,
+      ),
+      subtitle: Text(
+        kIsWeb
+            ? l10n.telemetryWebSettingSubtitle
+            : l10n.telemetrySettingSubtitle,
+      ),
+      value: enabled,
+      activeTrackColor: Theme.of(context).colorScheme.primary,
+      onChanged: isUpdating
+          ? null
+          : (value) async {
+              final ok = await context.read<BapuSettings>().setTelemetryEnabled(
+                value,
+              );
+              if (!context.mounted) return;
+              final messenger = ScaffoldMessenger.of(context);
+              if (!ok) {
+                messenger
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(content: Text(l10n.telemetryUpdateFailed)),
+                  );
+              } else if (!value) {
+                messenger
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        kIsWeb
+                            ? l10n.telemetryWebDisabledNotice
+                            : l10n.telemetryDisabledNotice,
+                      ),
+                    ),
+                  );
+              }
+            },
     );
   }
 }

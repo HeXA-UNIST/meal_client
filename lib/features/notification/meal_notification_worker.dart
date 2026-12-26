@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'package:meal_client/core/constants.dart';
+import 'package:meal_client/core/telemetry.dart';
 import 'package:meal_client/firebase_options.dart';
 import 'package:meal_client/features/info/info_refresh_service.dart';
 import 'package:meal_client/features/meal/meal_background_refresh.dart';
@@ -61,17 +62,22 @@ void callbackDispatcher() {
       if (kReleaseMode &&
           mealNotificationPlatform == MealNotificationPlatform.android) {
         try {
-          // Workmanager 격리체에는 main의 Firebase 초기화가 적용되지 않는다.
-          await Firebase.initializeApp(
-            options: DefaultFirebaseOptions.currentPlatform,
-          );
-          reportError = (stage, error, stack) =>
-              FirebaseCrashlytics.instance.recordError(
-                error,
-                stack,
-                reason: 'background_$stage',
-                fatal: false,
-              );
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.reload();
+          // 사용자가 수집을 끈 경우 백그라운드 격리체에서도 보고하지 않는다.
+          if (loadTelemetryEnabled(prefs)) {
+            // Workmanager 격리체에는 main의 Firebase 초기화가 적용되지 않는다.
+            await Firebase.initializeApp(
+              options: DefaultFirebaseOptions.currentPlatform,
+            );
+            reportError = (stage, error, stack) =>
+                FirebaseCrashlytics.instance.recordError(
+                  error,
+                  stack,
+                  reason: 'background_$stage',
+                  fatal: false,
+                );
+          }
         } catch (error, stack) {
           // 진단 초기화 실패와 무관하게 실제 갱신 작업은 수행한다.
           debugPrint(

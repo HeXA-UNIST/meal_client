@@ -4,6 +4,7 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
+import 'package:meal_client/core/telemetry.dart';
 import 'package:meal_client/domain/meal.dart';
 
 enum UiClickTarget {
@@ -44,8 +45,12 @@ Future<void> _recordUiClick(
   MealOfDay? mealOfDay,
 ) async {
   try {
-    // 테스트와 Web 초기화 이전에는 기록하지 않는다.
-    if ((kIsWeb && !kReleaseMode) || Firebase.apps.isEmpty) return;
+    // 사용자 거부, 테스트, Web 초기화 이전에는 기록하지 않는다.
+    if (!isTelemetryCollectionEnabled ||
+        (kIsWeb && !kReleaseMode) ||
+        Firebase.apps.isEmpty) {
+      return;
+    }
     final analytics = FirebaseAnalytics.instance;
     if (kIsWeb && !await analytics.isSupported()) return;
     await analytics.logEvent(

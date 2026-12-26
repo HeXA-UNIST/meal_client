@@ -1,18 +1,17 @@
 import 'dart:async' show unawaited;
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:firebase_analytics/firebase_analytics.dart';
-import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:firebase_core/firebase_core.dart';
-
 import 'firebase_options.dart';
 
 import 'package:meal_client/core/native_startup.dart';
+import 'package:meal_client/core/telemetry.dart';
+import 'package:meal_client/core/telemetry_web_cleanup.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
 import 'package:meal_client/features/home/home_page.dart';
 import 'package:meal_client/features/settings/bapu_settings.dart';
@@ -74,16 +73,22 @@ final _darkTheme = _buildTheme(Brightness.dark);
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final prefs = await SharedPreferences.getInstance();
+  final telemetryEnabled = loadTelemetryEnabled(prefs);
+  setTelemetryCollectionPreference(telemetryEnabled);
+
   await initializeMobileFirebaseAndCrashlytics(
     isWeb: kIsWeb,
     isReleaseMode: kReleaseMode,
+    telemetryEnabled: telemetryEnabled,
     initializeApp: () =>
         Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform),
     hasInitializedApp: () => Firebase.apps.isNotEmpty,
-    registerCrashlyticsHandlers: _registerCrashlyticsHandlers,
+    registerCrashlyticsHandlers: installCrashlyticsErrorHandlers,
+    enforceDisabledTelemetry: () =>
+        applyDefaultTelemetryPreference(enabled: false, clearData: false),
   );
 
-  final prefs = await SharedPreferences.getInstance();
   final locale = await initializeAppLocale(prefs, allowFallback: true);
   await initializeNativeServices(l10n: lookupAppLocalizations(locale));
 
@@ -98,19 +103,31 @@ void main() async {
       child: const BapUApp(),
     ),
   );
-  // Web 측정 SDK의 네트워크 로딩을 기다리지 않고 앱을 표시한다.
-  if (kIsWeb && kReleaseMode) unawaited(_initializeWebAnalytics());
+  if (kIsWeb) {
+    if (telemetryEnabled && kReleaseMode) {
+      // Web 측정 SDK의 네트워크 로딩을 기다리지 않고 앱을 표시한다.
+      unawaited(_initializeWebAnalytics());
+    } else if (!telemetryEnabled) {
+      // 사용자가 수집을 끈 경우 Web SDK를 초기화하지 않고 차단 플래그만 세운다.
+      setWebAnalyticsDisabledFlag(
+        DefaultFirebaseOptions.web.measurementId,
+        disabled: true,
+      );
+    }
+  }
 }
 
 /// 모바일 Firebase 초기화 실패가 앱 시작을 막지 않도록 격리하고,
-/// Release 빌드에서 초기화에 성공한 경우에만 Crashlytics 전역 처리기를 등록한다.
+/// 사용자 설정이 허용된 Release 빌드에서만 Crashlytics 전역 처리기를 등록한다.
 @visibleForTesting
 Future<bool> initializeMobileFirebaseAndCrashlytics({
   required bool isWeb,
   required bool isReleaseMode,
+  bool telemetryEnabled = true,
   required Future<Object?> Function() initializeApp,
   required bool Function() hasInitializedApp,
   required void Function() registerCrashlyticsHandlers,
+  Future<void> Function()? enforceDisabledTelemetry,
 }) async {
   if (isWeb) return false;
   try {
@@ -122,44 +139,27 @@ Future<bool> initializeMobileFirebaseAndCrashlytics({
     return false;
   }
   if (!hasInitializedApp()) return false;
+  if (!telemetryEnabled) {
+    // 네이티브 기본 수집 설정보다 사용자 거부 설정을 우선 적용하고 미전송 리포트를 지운다.
+    await enforceDisabledTelemetry?.call();
+    return true;
+  }
   if (isReleaseMode) {
     registerCrashlyticsHandlers();
   }
   return true;
 }
 
-void _registerCrashlyticsHandlers() {
-  // 프레임워크가 포착해 처리한 오류는 non-fatal로 기록한다.
-  FlutterError.onError = (errorDetails) {
-    unawaited(
-      _observeCrashReport(
-        FirebaseCrashlytics.instance.recordFlutterError(
-          errorDetails,
-          fatal: false,
-        ),
-      ),
-    );
-  };
-
-  // 처리되지 않은 최상위 비동기 오류는 fatal로 분류한다.
-  // 실제 프로세스 종료 여부를 판별하는 것은 아니다.
-  PlatformDispatcher.instance.onError = (error, stack) {
-    unawaited(
-      _observeCrashReport(
-        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true),
-      ),
-    );
-    return true;
-  };
-}
-
 Future<void> _initializeWebAnalytics() async {
   try {
+    if (!isTelemetryCollectionEnabled) return;
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+    if (!isTelemetryCollectionEnabled) return;
     final analytics = FirebaseAnalytics.instance;
     if (await analytics.isSupported()) {
+      if (!isTelemetryCollectionEnabled) return;
       // Web은 Core 초기화만으로 측정이 시작되지 않는다.
       // 광고 관련 기본값은 SDK가 로드되기 전에 index.html에서 설정한다.
       await analytics.setAnalyticsCollectionEnabled(true);
@@ -167,16 +167,6 @@ Future<void> _initializeWebAnalytics() async {
   } catch (error, stack) {
     // 측정 차단이나 초기화 실패가 식단 조회까지 막지 않도록 한다.
     debugPrint('Web Analytics initialization failed: $error');
-    debugPrintStack(stackTrace: stack);
-  }
-}
-
-Future<void> _observeCrashReport(Future<void> report) async {
-  try {
-    await report;
-  } catch (error, stack) {
-    // 보고 실패가 전역 오류 처리기로 재진입하여 보고를 반복하지 않도록 한다.
-    debugPrint('Crashlytics reporting failed: $error');
     debugPrintStack(stackTrace: stack);
   }
 }

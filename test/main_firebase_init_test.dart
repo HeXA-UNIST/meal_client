@@ -57,6 +57,25 @@ void main() {
     expect(debugRegistered, isFalse);
   });
 
+  test('사용자가 수집을 끈 경우 Crashlytics 처리기를 등록하지 않고 차단 정책을 적용한다', () async {
+    var registered = false;
+    var enforced = false;
+
+    final initialized = await initializeMobileFirebaseAndCrashlytics(
+      isWeb: false,
+      isReleaseMode: true,
+      telemetryEnabled: false,
+      initializeApp: () async => Object(),
+      hasInitializedApp: () => true,
+      registerCrashlyticsHandlers: () => registered = true,
+      enforceDisabledTelemetry: () async => enforced = true,
+    );
+
+    expect(initialized, isTrue);
+    expect(registered, isFalse);
+    expect(enforced, isTrue);
+  });
+
   test('Web에서는 모바일 Firebase 초기화와 Crashlytics 등록을 실행하지 않는다', () async {
     var initCalled = false;
     var registered = false;

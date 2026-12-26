@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:meal_client/core/constants.dart';
+import 'package:meal_client/core/telemetry.dart';
 import 'package:meal_client/domain/allergen.dart';
 import 'package:meal_client/features/widget/widget_service.dart';
 import 'package:meal_client/domain/meal.dart';
@@ -55,6 +56,8 @@ class BapuSettings extends ChangeNotifier {
   NotificationSettings _notification;
   ThemeMode _themeMode;
   bool? _snowfallEnabled;
+  bool _telemetryEnabled;
+  bool _telemetryUpdating = false;
   Locale _locale;
   final NotificationScheduleCoordinator _notificationScheduleCoordinator;
   final Future<bool> Function() _requestNotificationPermission;
@@ -66,10 +69,12 @@ class BapuSettings extends ChangeNotifier {
   final ForegroundMealRefresher _refreshForegroundMeal;
   final MealCacheRevisionSnapshotReader _readMealCacheRevisions;
   final NotificationPersistenceRunner _runNotificationPersistence;
+  final TelemetryPreferenceApplier _applyTelemetryPreference;
   VoidCallback? _disposeResumeListener;
   ({String? current, String? next})? _observedCacheContent;
   Future<void> _notificationMutationQueue = Future.value();
   Future<void> _themeMutationQueue = Future.value();
+  Future<void> _telemetryMutationQueue = Future.value();
   bool _disposed = false;
   MealNotificationAuthorizationStatus? _notificationAuthorizationStatus;
   bool _notificationSyncFailed = false;
@@ -83,6 +88,12 @@ class BapuSettings extends ChangeNotifier {
   /// 사용자가 고른 눈 효과 사용 여부. 고르지 않았으면 null이며, 실제 기본값은
   /// OS 접근성 설정에 따라 정한다(`resolveSnowfallPreference`).
   bool? get snowfallEnabled => _snowfallEnabled;
+
+  /// 사용 통계(Analytics) 및 오류 보고(Crashlytics) 수집 허용 여부. 기본값 true.
+  bool get telemetryEnabled => _telemetryEnabled;
+
+  /// 수집 설정 적용·데이터 삭제가 진행 중인지 여부.
+  bool get isTelemetryUpdating => _telemetryUpdating;
   Locale get locale => _locale;
   MealNotificationAuthorizationStatus? get notificationAuthorizationStatus =>
       _notificationAuthorizationStatus;
@@ -165,6 +176,7 @@ class BapuSettings extends ChangeNotifier {
     ForegroundMealRefresher? foregroundMealRefresher,
     MealCacheRevisionSnapshotReader? mealCacheRevisionSnapshotReader,
     NotificationPersistenceRunner? notificationPersistenceRunner,
+    TelemetryPreferenceApplier? telemetryPreferenceApplier,
   }) : _notificationScheduleCoordinator =
            notificationScheduleCoordinator ?? NotificationScheduleCoordinator(),
        _requestNotificationPermission =
@@ -184,10 +196,13 @@ class BapuSettings extends ChangeNotifier {
            mealCacheRevisionSnapshotReader ?? _defaultMealCacheRevisionSnapshot,
        _runNotificationPersistence =
            notificationPersistenceRunner ?? _defaultNotificationPersistence,
+       _applyTelemetryPreference =
+           telemetryPreferenceApplier ?? applyDefaultTelemetryPreference,
        _allergy = _loadAllergy(_prefs),
        _notification = loadNotificationSettings(_prefs),
        _themeMode = _loadThemeMode(_prefs),
        _snowfallEnabled = _prefs.getBool(StorageKeys.snowfallEnabled),
+       _telemetryEnabled = loadTelemetryEnabled(_prefs),
        _locale = initialLocale ?? loadAppLocale(_prefs) {
     // 기존 설치에서 저장한 화면 모드도 첫 실행 때 위젯에 전달한다.
     unawaited(_syncThemeMode(_themeMode, persist: false));
@@ -855,6 +870,46 @@ class BapuSettings extends ChangeNotifier {
       debugPrint('[BapU] snowfall preference write failed: $error');
       debugPrintStack(stackTrace: stackTrace);
     }
+  }
+
+  // --- 개인정보(사용 통계 및 오류 보고) ---
+
+  /// 사용 통계·오류 보고 수집 허용 여부를 변경한다.
+  /// 끄는 경우 즉시 수집을 중단하고 기기 내 분석 데이터·식별자 및 미전송 오류 보고를 삭제한다.
+  Future<bool> setTelemetryEnabled(bool enabled) {
+    final queued = _telemetryMutationQueue.then<bool>((_) async {
+      if (_disposed || _telemetryEnabled == enabled) return true;
+      _telemetryUpdating = true;
+      notifyListeners();
+      try {
+        final written = await _prefs.setBool(
+          StorageKeys.telemetryEnabled,
+          enabled,
+        );
+        if (!written) {
+          throw StateError('Telemetry preference write failed');
+        }
+        _telemetryEnabled = enabled;
+        setTelemetryCollectionPreference(enabled);
+        if (!_disposed) notifyListeners();
+        return await _applyTelemetryPreference(
+          enabled: enabled,
+          clearData: !enabled,
+        );
+      } catch (error, stackTrace) {
+        debugPrint('[BapU] telemetry preference update failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+        return false;
+      } finally {
+        _telemetryUpdating = false;
+        if (!_disposed) notifyListeners();
+      }
+    });
+    _telemetryMutationQueue = queued.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return queued;
   }
 
   // --- 전체 초기화 ---
