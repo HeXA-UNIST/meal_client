@@ -16,8 +16,8 @@ Supported platforms: Android, iOS, and Web.
 - Preserve the user's worktree. Do not stash, reset, switch branches, stage,
   commit, delete, or tidy unrelated files unless explicitly asked.
 - Make the smallest change that satisfies the request and matches the local
-  design. Avoid unrelated features, refactoring, styling, or new abstractions
-  without a demonstrated need.
+  design. Avoid unrelated features, styling, or new abstractions without
+  a demonstrated / explicit need.
 - Ask before making product, policy, compatibility, or Git-history decisions that
   cannot be resolved from current code and tests.
 - Code comments and test descriptions are Korean.
@@ -79,7 +79,7 @@ Supported platforms: Android, iOS, and Web.
 
 Validate in proportion to the change and report any unverified boundary.
 
-- Always run `dart`, `flutter`, Gradle (including its wrappers), and Xcode CLI
+- Always run git, `dart`, `flutter`, Gradle (including its wrappers), and Xcode CLI
   commands (including `xcodebuild` and `xcrun`) outside the sandbox. If a command
   takes abnormally long, terminate it and retry commands individually in separate
   invocations; do not chain them sequentially with `;`.
