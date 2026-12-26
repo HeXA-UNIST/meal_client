@@ -329,26 +329,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacy => 'Privacy';
 
   @override
-  String get telemetrySettingTitle => 'Usage & crash reporting';
+  String get telemetrySettingTitle => 'Send usage & crash reports';
 
   @override
   String get telemetrySettingSubtitle =>
-      'Turning this off stops collection and deletes on-device analytics data, identifiers, and unsent crash reports.';
-
-  @override
-  String get telemetryWebSettingTitle => 'Usage analytics';
-
-  @override
-  String get telemetryWebSettingSubtitle =>
-      'Turning this off stops collection and deletes browser analytics cookies.';
+      'Anonymously collects usage info to improve BapU.';
 
   @override
   String get telemetryDisabledNotice =>
-      'Collection stopped and on-device data and identifiers were deleted. Previously sent records expire automatically.';
-
-  @override
-  String get telemetryWebDisabledNotice =>
-      'Collection stopped and browser analytics cookies were deleted. Previously sent records expire automatically.';
+      'Stopped collection and deleted stored data.';
 
   @override
   String get telemetryUpdateFailed =>
@@ -356,6 +345,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get about => 'About';
+
+  @override
+  String get privacyAndTerms => 'Privacy & Terms';
+
+  @override
+  String get legalAndLicenses => 'Terms & Licenses';
 
   @override
   String get termsOfService => 'Terms of Service';

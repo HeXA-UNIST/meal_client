@@ -692,38 +692,20 @@ abstract class AppLocalizations {
   /// No description provided for @telemetrySettingTitle.
   ///
   /// In ko, this message translates to:
-  /// **'사용 통계 및 오류 보고'**
+  /// **'사용 통계 및 오류 보고서 보내기'**
   String get telemetrySettingTitle;
 
   /// No description provided for @telemetrySettingSubtitle.
   ///
   /// In ko, this message translates to:
-  /// **'끄면 수집을 중단하고 기기 내 분석 데이터·식별자와 미전송 오류 보고를 삭제합니다.'**
+  /// **'밥먹어U 개선을 위해 익명으로 사용 정보를 수집합니다.'**
   String get telemetrySettingSubtitle;
-
-  /// No description provided for @telemetryWebSettingTitle.
-  ///
-  /// In ko, this message translates to:
-  /// **'사용 통계 수집'**
-  String get telemetryWebSettingTitle;
-
-  /// No description provided for @telemetryWebSettingSubtitle.
-  ///
-  /// In ko, this message translates to:
-  /// **'끄면 수집을 중단하고 브라우저의 분석 쿠키를 삭제합니다.'**
-  String get telemetryWebSettingSubtitle;
 
   /// No description provided for @telemetryDisabledNotice.
   ///
   /// In ko, this message translates to:
-  /// **'수집을 중단하고 기기 내 데이터와 식별자를 삭제했습니다. 이미 전송된 기록은 보관 기간 후 자동 삭제됩니다.'**
+  /// **'정보 수집을 중단하고 저장된 데이터를 삭제했습니다.'**
   String get telemetryDisabledNotice;
-
-  /// No description provided for @telemetryWebDisabledNotice.
-  ///
-  /// In ko, this message translates to:
-  /// **'수집을 중단하고 브라우저의 분석 쿠키를 삭제했습니다. 이미 전송된 기록은 보관 기간 후 자동 삭제됩니다.'**
-  String get telemetryWebDisabledNotice;
 
   /// No description provided for @telemetryUpdateFailed.
   ///
@@ -736,6 +718,18 @@ abstract class AppLocalizations {
   /// In ko, this message translates to:
   /// **'앱 정보'**
   String get about;
+
+  /// No description provided for @privacyAndTerms.
+  ///
+  /// In ko, this message translates to:
+  /// **'개인정보 및 약관'**
+  String get privacyAndTerms;
+
+  /// No description provided for @legalAndLicenses.
+  ///
+  /// In ko, this message translates to:
+  /// **'약관 및 라이선스'**
+  String get legalAndLicenses;
 
   /// No description provided for @termsOfService.
   ///

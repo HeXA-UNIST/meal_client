@@ -322,31 +322,25 @@ class AppLocalizationsKo extends AppLocalizations {
   String get privacy => '개인정보';
 
   @override
-  String get telemetrySettingTitle => '사용 통계 및 오류 보고';
+  String get telemetrySettingTitle => '사용 통계 및 오류 보고서 보내기';
 
   @override
-  String get telemetrySettingSubtitle =>
-      '끄면 수집을 중단하고 기기 내 분석 데이터·식별자와 미전송 오류 보고를 삭제합니다.';
+  String get telemetrySettingSubtitle => '밥먹어U 개선을 위해 익명으로 사용 정보를 수집합니다.';
 
   @override
-  String get telemetryWebSettingTitle => '사용 통계 수집';
-
-  @override
-  String get telemetryWebSettingSubtitle => '끄면 수집을 중단하고 브라우저의 분석 쿠키를 삭제합니다.';
-
-  @override
-  String get telemetryDisabledNotice =>
-      '수집을 중단하고 기기 내 데이터와 식별자를 삭제했습니다. 이미 전송된 기록은 보관 기간 후 자동 삭제됩니다.';
-
-  @override
-  String get telemetryWebDisabledNotice =>
-      '수집을 중단하고 브라우저의 분석 쿠키를 삭제했습니다. 이미 전송된 기록은 보관 기간 후 자동 삭제됩니다.';
+  String get telemetryDisabledNotice => '정보 수집을 중단하고 저장된 데이터를 삭제했습니다.';
 
   @override
   String get telemetryUpdateFailed => '개인정보 설정을 적용하지 못했습니다. 다시 시도해 주세요.';
 
   @override
   String get about => '앱 정보';
+
+  @override
+  String get privacyAndTerms => '개인정보 및 약관';
+
+  @override
+  String get legalAndLicenses => '약관 및 라이선스';
 
   @override
   String get termsOfService => '서비스 이용약관';

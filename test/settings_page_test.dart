@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_client/core/constants.dart';
@@ -68,12 +67,8 @@ void main() {
     );
     addTearDown(settings.dispose);
     final l10n = lookupAppLocalizations(const Locale('ko'));
-    final toggleTitle = kIsWeb
-        ? l10n.telemetryWebSettingTitle
-        : l10n.telemetrySettingTitle;
-    final disabledNotice = kIsWeb
-        ? l10n.telemetryWebDisabledNotice
-        : l10n.telemetryDisabledNotice;
+    final toggleTitle = l10n.telemetrySettingTitle;
+    final disabledNotice = l10n.telemetryDisabledNotice;
 
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
@@ -90,10 +85,18 @@ void main() {
       ),
     );
 
-    final toggle = find.text(toggleTitle);
-    await tester.scrollUntilVisible(toggle, 150);
-    await tester.ensureVisible(toggle);
+    final appInfoEntry = find.text(l10n.privacyAndTerms);
+    await tester.scrollUntilVisible(appInfoEntry, 150);
+    await tester.ensureVisible(appInfoEntry);
     await tester.pumpAndSettle();
+    await tester.tap(appInfoEntry);
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.termsOfService), findsOneWidget);
+    expect(find.text(l10n.privacyPolicy), findsOneWidget);
+    expect(find.text(l10n.openSourceLicenses), findsOneWidget);
+
+    final toggle = find.text(toggleTitle);
     expect(toggle, findsOneWidget);
     expect(settings.telemetryEnabled, isTrue);
 

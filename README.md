@@ -56,7 +56,7 @@ dart pub global activate flutterfire_cli 1.5.0
 export PATH="$PATH:$HOME/.pub-cache/bin"
 ```
 
-Firebase Analytics·Crashlytics는 Release 빌드에서만 수집하며, 설정 화면의 `개인정보` 토글에서 끌 수 있습니다.
+Firebase Analytics·Crashlytics는 Release 빌드에서만 수집하며, 설정의 `개인정보 및 약관`에서 끌 수 있습니다.
 
 ### Test
 
