@@ -135,9 +135,11 @@ Map<String, String> buildWidgetAnalyticsUserProperties(
 ) => {
   'has_home_widget': '${snapshot.hasWidget}',
   if (snapshot.androidSizes != null)
-    'android_widget_sizes': snapshot.hasWidget
-        ? _formatBoundedCsv(snapshot.androidSizes!)
-        : 'none',
+    'android_widget_sizes': !snapshot.hasWidget
+        ? 'none'
+        : snapshot.androidSizes!.isEmpty
+        ? 'unknown'
+        : _formatBoundedCsv(snapshot.androidSizes!),
 };
 
 /// 현재 앱 설정 상태를 GA4 사용자 속성 맵으로 직렬화한다.

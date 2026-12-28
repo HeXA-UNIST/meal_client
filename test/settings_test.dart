@@ -813,67 +813,81 @@ void main() {
       expect(calls, [(false, true), (true, false)]);
     });
 
-    test('개인정보 설정 적용이 실패하거나 예외가 나면 켜기·끄기 모두 이전 상태로 롤백해 재시도할 수 있다', () async {
-      var attempt = 0;
-      final calls = <(bool, bool)>[];
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final settings = BapuSettings(
-        prefs,
-        notificationPlatform: MealNotificationPlatform.unsupported,
-        telemetryPreferenceApplier:
-            ({required bool enabled, required bool clearData}) async {
-              calls.add((enabled, clearData));
-              attempt++;
-              if (attempt == 1 || attempt == 4) return false;
-              if (attempt == 2 || attempt == 5) throw StateError('apply boom');
-              return true;
-            },
-      );
-      settingsToDispose.add(settings);
+    test(
+      '개인정보 설정 적용이 실패하거나 예외가 나면 켜기·끄기 모두 SDK와 저장값을 이전 상태로 롤백해 재시도할 수 있다',
+      () async {
+        bool? failNextWith; // true: throw, false: return false, null: succeed
+        final calls = <(bool, bool)>[];
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final settings = BapuSettings(
+          prefs,
+          notificationPlatform: MealNotificationPlatform.unsupported,
+          telemetryPreferenceApplier:
+              ({required bool enabled, required bool clearData}) async {
+                calls.add((enabled, clearData));
+                final fail = failNextWith;
+                if (fail != null) {
+                  failNextWith = null;
+                  if (fail) throw StateError('apply boom');
+                  return false;
+                }
+                return true;
+              },
+        );
+        settingsToDispose.add(settings);
 
-      // ON -> OFF 실패(false/예외) 시 이전 상태(true)로 롤백된다.
-      expect(await settings.setTelemetryEnabled(false), isFalse);
-      expect(settings.telemetryEnabled, isTrue);
-      expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
-      expect(isTelemetryCollectionEnabled, isTrue);
+        // ON -> OFF 실패(false/예외) 시 이전 상태(true)로 저장값과 SDK를 롤백한다.
+        failNextWith = false;
+        expect(await settings.setTelemetryEnabled(false), isFalse);
+        expect(settings.telemetryEnabled, isTrue);
+        expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
+        expect(isTelemetryCollectionEnabled, isTrue);
 
-      expect(await settings.setTelemetryEnabled(false), isFalse);
-      expect(settings.telemetryEnabled, isTrue);
-      expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
-      expect(isTelemetryCollectionEnabled, isTrue);
+        failNextWith = true;
+        expect(await settings.setTelemetryEnabled(false), isFalse);
+        expect(settings.telemetryEnabled, isTrue);
+        expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
+        expect(isTelemetryCollectionEnabled, isTrue);
 
-      expect(await settings.setTelemetryEnabled(false), isTrue);
-      expect(settings.telemetryEnabled, isFalse);
-      expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
-      expect(isTelemetryCollectionEnabled, isFalse);
+        expect(await settings.setTelemetryEnabled(false), isTrue);
+        expect(settings.telemetryEnabled, isFalse);
+        expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
+        expect(isTelemetryCollectionEnabled, isFalse);
 
-      // OFF -> ON 실패(false/예외) 시 이전 상태(false)로 롤백된다.
-      expect(await settings.setTelemetryEnabled(true), isFalse);
-      expect(settings.telemetryEnabled, isFalse);
-      expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
-      expect(isTelemetryCollectionEnabled, isFalse);
+        // OFF -> ON 실패(false/예외) 시 이전 상태(false)로 저장값과 SDK를 롤백한다.
+        failNextWith = false;
+        expect(await settings.setTelemetryEnabled(true), isFalse);
+        expect(settings.telemetryEnabled, isFalse);
+        expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
+        expect(isTelemetryCollectionEnabled, isFalse);
 
-      expect(await settings.setTelemetryEnabled(true), isFalse);
-      expect(settings.telemetryEnabled, isFalse);
-      expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
-      expect(isTelemetryCollectionEnabled, isFalse);
+        failNextWith = true;
+        expect(await settings.setTelemetryEnabled(true), isFalse);
+        expect(settings.telemetryEnabled, isFalse);
+        expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
+        expect(isTelemetryCollectionEnabled, isFalse);
 
-      expect(await settings.setTelemetryEnabled(true), isTrue);
-      expect(settings.telemetryEnabled, isTrue);
-      expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
-      expect(isTelemetryCollectionEnabled, isTrue);
-      expect(calls, [
-        (false, true),
-        (false, true),
-        (false, true),
-        (true, false),
-        (true, false),
-        (true, false),
-      ]);
-    });
+        expect(await settings.setTelemetryEnabled(true), isTrue);
+        expect(settings.telemetryEnabled, isTrue);
+        expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
+        expect(isTelemetryCollectionEnabled, isTrue);
+        expect(calls, [
+          (false, true),
+          (true, false),
+          (false, true),
+          (true, false),
+          (false, true),
+          (true, false),
+          (false, false),
+          (true, false),
+          (false, false),
+          (true, false),
+        ]);
+      },
+    );
 
-    test('Web 시작 초기화 도중 opt-out하면 직렬화 큐로 경합을 막아 수집이 다시 켜지지 않는다', () async {
+    test('Web 시작 초기화 도중 opt-out하면 즉시 중단 가드가 작동해 수집을 켜지 않는다', () async {
       final initStarted = Completer<void>();
       final initCompleter = Completer<void>();
       final adapter = _BlockingWebTelemetryAdapter(
@@ -904,14 +918,14 @@ void main() {
       await initStarted.future;
 
       final optOutFuture = settings.setTelemetryEnabled(false);
-      // opt-out이 아직 실행되기 전에 초기화가 끝나도 이후에 opt-out이 순서대로 실행된다.
+      // 큐 대기 전 즉시 opt-out 플래그가 내려가므로 초기화 완료 후에도 수집을 켜지 않는다.
       initCompleter.complete();
       await Future.wait([launchFuture, optOutFuture]);
 
       expect(settings.telemetryEnabled, isFalse);
       expect(isTelemetryCollectionEnabled, isFalse);
       expect(calls, [(false, true)]);
-      expect(adapter.analyticsCollectionEnabled, isTrue);
+      expect(adapter.analyticsCollectionEnabled, isNull);
     });
 
     test('설정 변경·시작·복귀 시 GA4 사용자 속성을 동기화하고 opt-out 시 기록하지 않는다', () async {
@@ -1012,6 +1026,13 @@ void main() {
       await _waitUntil(() => recorded.length > countAfterOptOut);
       expect(recorded.last['theme_mode'], 'light');
       expect(recorded.last['allergy_count'], '2');
+      expect(recorded.last['notif_cafeterias'], 'dorm_halal,student');
+
+      // 알림 재시도(retryNotificationSync) 성공 시에도 알림 사용자 속성을 동기화한다.
+      final countBeforeRetry = recorded.length;
+      expect(await settings.retryNotificationSync(), isTrue);
+      await _waitUntil(() => recorded.length > countBeforeRetry);
+      expect(recorded.last['notif_enabled'], 'true');
       expect(recorded.last['notif_cafeterias'], 'dorm_halal,student');
     });
   });

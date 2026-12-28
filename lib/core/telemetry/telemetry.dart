@@ -461,14 +461,16 @@ class TelemetryService {
       return;
     }
     if (isReleaseMode) {
-      await state.runGuarded(
+      final consentEnabled = await state.runGuarded(
         'analytics consent enable',
         () => sdk.setAnalyticsConsent(analyticsStorageGranted: true),
       );
-      await state.runGuarded(
-        'analytics collection enable',
-        () => sdk.setAnalyticsCollectionEnabled(true),
-      );
+      if (consentEnabled) {
+        await state.runGuarded(
+          'analytics collection enable',
+          () => sdk.setAnalyticsCollectionEnabled(true),
+        );
+      }
       final crashlyticsEnabled = await state.runGuarded(
         'crashlytics collection enable',
         () => sdk.setCrashlyticsCollectionEnabled(true),
@@ -533,16 +535,21 @@ class TelemetryService {
     }
     if (await state.checkWebAnalyticsSupported()) {
       if (!isTelemetryCollectionEnabled) return;
-      sdk.markWebAnalyticsInitialized();
-      await state.runGuarded(
+      final consentEnabled = await state.runGuarded(
         'web analytics consent enable',
         () => sdk.setAnalyticsConsent(analyticsStorageGranted: true),
       );
       if (!isTelemetryCollectionEnabled) return;
-      await state.runGuarded(
-        'web analytics collection enable',
-        () => sdk.setAnalyticsCollectionEnabled(true),
-      );
+      var collectionEnabled = false;
+      if (consentEnabled) {
+        collectionEnabled = await state.runGuarded(
+          'web analytics collection enable',
+          () => sdk.setAnalyticsCollectionEnabled(true),
+        );
+      }
+      if (consentEnabled && collectionEnabled) {
+        sdk.markWebAnalyticsInitialized();
+      }
     }
     if (!state.ok) {
       sdk.setWebDisabledFlag(sdk.webMeasurementId, disabled: true);
@@ -627,10 +634,10 @@ Future<void> initializeWebAnalytics({
       if (!isTelemetryCollectionEnabled) return;
       // Web은 Core 초기화만으로 측정이 시작되지 않는다.
       // 광고 관련 기본값과 쿠키 접두사는 SDK가 로드되기 전에 index.html에서 설정한다.
-      adapter.markWebAnalyticsInitialized();
       await adapter.setAnalyticsConsent(analyticsStorageGranted: true);
       if (!isTelemetryCollectionEnabled) return;
       await adapter.setAnalyticsCollectionEnabled(true);
+      adapter.markWebAnalyticsInitialized();
     }
   } catch (error, stack) {
     // 측정 차단이나 초기화 실패가 식단 조회까지 막지 않도록 한다.

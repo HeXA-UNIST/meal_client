@@ -220,14 +220,14 @@ jobs:
           test -f "$app_dir/Runner"
           for bin in "$app_dir/Runner" "$app_dir"/*.dylib; do
             [ -f "$bin" ] || continue
-            if file "$bin" | grep -q 'Mach-O' && otool -L "$bin" | grep -q 'AdSupport'; then
+            if file "$bin" | grep -F 'Mach-O' >/dev/null && otool -L "$bin" | grep -F 'AdSupport' >/dev/null; then
               echo "오류: $bin에 AdSupport 프레임워크가 링크되어 있습니다." >&2
               exit 1
             fi
           done
           if [ -d "$app_dir/Frameworks" ]; then
             while IFS= read -r -d '' bin; do
-              if file "$bin" | grep -q 'Mach-O' && otool -L "$bin" | grep -q 'AdSupport'; then
+              if file "$bin" | grep -F 'Mach-O' >/dev/null && otool -L "$bin" | grep -F 'AdSupport' >/dev/null; then
                 echo "오류: $bin에 AdSupport 프레임워크가 링크되어 있습니다." >&2
                 exit 1
               fi

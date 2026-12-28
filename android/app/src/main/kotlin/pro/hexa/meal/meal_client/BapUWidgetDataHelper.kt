@@ -521,7 +521,7 @@ fun RemoteViews.bindFoodType(context: Context, tvFoodType: Int, cafeteria: Int) 
  * AOSP Launcher3 셀 공식(70×n − 30dp)으로 위젯 dp 크기를 추정 셀 크기(예: "2x2", "4x2")로 바꾼다.
  */
 internal fun androidWidgetCellSize(widthDp: Float, heightDp: Float): Pair<Int, Int>? {
-    if (widthDp <= 0f || heightDp <= 0f) return null
+    if (!widthDp.isFinite() || !heightDp.isFinite() || widthDp <= 0f || heightDp <= 0f) return null
     val widthCells = ((widthDp + 30f) / 70f).roundToInt().coerceAtLeast(1)
     val heightCells = ((heightDp + 30f) / 70f).roundToInt().coerceAtLeast(1)
     return widthCells to heightCells
@@ -543,17 +543,15 @@ fun resolveAndroidWidgetSizeLabels(context: Context): List<String> {
     val cells = mutableSetOf<Pair<Int, Int>>()
     for (widgetId in widgetIds) {
         val options = manager.getAppWidgetOptions(widgetId)
-        var widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).toFloat()
-        var heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).toFloat()
-        if ((widthDp <= 0f || heightDp <= 0f) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val portrait = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
-                ?.filter { it.width > 0f && it.height > 0f }
+        val portrait = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                ?.filter { it.width.isFinite() && it.height.isFinite() && it.width > 0f && it.height > 0f }
                 ?.minByOrNull { it.width }
-            if (portrait != null) {
-                widthDp = portrait.width
-                heightDp = portrait.height
-            }
-        }
+        } else null
+        val widthDp = portrait?.width
+            ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).toFloat()
+        val heightDp = portrait?.height
+            ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).toFloat()
         androidWidgetCellSize(widthDp, heightDp)?.let { cells.add(it) }
     }
     return cells

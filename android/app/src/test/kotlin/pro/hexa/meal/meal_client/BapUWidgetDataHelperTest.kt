@@ -31,5 +31,7 @@ class BapUWidgetDataHelperTest {
         assertEquals("4x2", androidWidgetCellSizeLabel(250f, 110f))
         assertEquals(null, androidWidgetCellSizeLabel(0f, 110f))
         assertEquals(null, androidWidgetCellSizeLabel(110f, -10f))
+        assertEquals(null, androidWidgetCellSizeLabel(Float.NaN, 110f))
+        assertEquals(null, androidWidgetCellSizeLabel(110f, Float.POSITIVE_INFINITY))
     }
 }

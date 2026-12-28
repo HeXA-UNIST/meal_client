@@ -268,6 +268,25 @@ void main() {
     );
     expect(await apply(failSupportWeb, enabled: true, isWeb: true), isFalse);
     expect(failSupportWeb.webDisabledFlags.last, ('G-TEST', true));
+
+    // consent 실패 시 collection 활성화와 초기화 마킹을 건너뛴다.
+    final failConsentWeb = _FakeTelemetryAdapter(
+      webAnalyticsInitialized: false,
+      onSetAnalyticsConsent: (_) async => throw StateError('consent fail'),
+    );
+    expect(await apply(failConsentWeb, enabled: true, isWeb: true), isFalse);
+    expect(failConsentWeb.analyticsCollectionEnabled, isNull);
+    expect(failConsentWeb.hasInitializedWebAnalytics(), isFalse);
+    expect(failConsentWeb.webDisabledFlags.last, ('G-TEST', true));
+
+    final failLaunchConsentWeb = _FakeTelemetryAdapter(
+      webAnalyticsInitialized: false,
+      onSetAnalyticsConsent: (_) async => throw StateError('consent fail'),
+    );
+    setTelemetryCollectionPreference(true);
+    await initializeWebAnalytics(adapter: failLaunchConsentWeb);
+    expect(failLaunchConsentWeb.analyticsCollectionEnabled, isNull);
+    expect(failLaunchConsentWeb.hasInitializedWebAnalytics(), isFalse);
   });
 
   test('bapuAnalyticsCookieNames는 BapU 전용 접두사와 측정 ID 쿠키만 포함한다', () {
@@ -429,6 +448,15 @@ void main() {
       expect(iosProps['notif_cafeterias'], 'none');
       expect(iosProps['has_home_widget'], 'false');
       expect(iosProps.containsKey('android_widget_sizes'), isFalse);
+
+      final unknownAndroidWidgetProps = buildWidgetAnalyticsUserProperties((
+        hasWidget: true,
+        androidSizes: const [],
+      ));
+      expect(unknownAndroidWidgetProps, {
+        'has_home_widget': 'true',
+        'android_widget_sizes': 'unknown',
+      });
 
       final webProps = buildSettingsAnalyticsUserProperties(
         themeMode: 'system',

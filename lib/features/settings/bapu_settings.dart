@@ -651,6 +651,10 @@ class BapuSettings extends ChangeNotifier {
           );
           debugPrintStack(stackTrace: cleanupStackTrace);
         }
+      } else {
+        _syncTelemetryProperties(
+          buildNotificationAnalyticsUserProperties(_notification),
+        );
       }
       _setNotificationSyncFailed(true);
       debugPrint('[BapU] notification synchronization failed: $error');
@@ -723,6 +727,9 @@ class BapuSettings extends ChangeNotifier {
             await _runCancelAllMealNotifications();
           }
           _setNotificationSyncFailed(false);
+          _syncTelemetryProperties(
+            buildNotificationAnalyticsUserProperties(_notification),
+          );
           return true;
         } catch (error, stackTrace) {
           _setNotificationSyncFailed(true);
@@ -907,49 +914,78 @@ class BapuSettings extends ChangeNotifier {
   /// 사용 통계·오류 보고 수집 허용 여부를 변경한다.
   /// 끄는 경우 즉시 수집을 중단하고 기기 내 분석 데이터·식별자 및 미전송 오류 보고(Web은 쿠키)를 삭제한다.
   /// 저장·적용이 실패하면 켜기/끄기 모두 이전 상태로 롤백해 UI와 저장 상태를 일치시킨다.
-  Future<bool> setTelemetryEnabled(bool enabled) => _enqueueTelemetry(() async {
-    if (_disposed) return false;
-    if (_telemetryEnabled == enabled) return true;
-    final previous = _telemetryEnabled;
-    var persistedNewValue = false;
-    _telemetryUpdating = true;
-    notifyListeners();
-    try {
-      final written = await saveTelemetryEnabled(_prefs, enabled);
-      if (!written) {
-        return false;
-      }
-      persistedNewValue = true;
-      setTelemetryCollectionPreference(enabled);
-      final applied = await _applyTelemetryPreference(
-        enabled: enabled,
-        clearData: !enabled,
-      );
-      if (!applied) {
-        await _rollbackTelemetryPreference(previous);
-        return false;
-      }
-      _telemetryEnabled = enabled;
-      setTelemetryCollectionPreference(enabled);
-      if (enabled) {
-        unawaited(syncTelemetryUserProperties());
-      }
-      return true;
-    } catch (error, stackTrace) {
-      if (persistedNewValue) {
-        await _rollbackTelemetryPreference(previous);
-      }
-      debugPrint('[BapU] telemetry preference update failed: $error');
-      debugPrintStack(stackTrace: stackTrace);
-      return false;
-    } finally {
-      _telemetryUpdating = false;
-      if (!_disposed) notifyListeners();
+  Future<bool> setTelemetryEnabled(bool enabled) {
+    // Web 시작 초기화가 큐를 점유 중일 때 opt-out 의도를 즉시 반영해
+    // 다음 await 지점에서 consent/collection 활성화를 중단한다.
+    if (!enabled && !_disposed && _telemetryEnabled) {
+      setTelemetryCollectionPreference(false);
     }
-  });
+    return _enqueueTelemetry(() async {
+      if (_disposed) return false;
+      if (_telemetryEnabled == enabled) return true;
+      final previous = _telemetryEnabled;
+      var persistedNewValue = false;
+      _telemetryUpdating = true;
+      notifyListeners();
+      try {
+        final written = await saveTelemetryEnabled(_prefs, enabled);
+        if (!written) {
+          if (!enabled) {
+            setTelemetryCollectionPreference(previous);
+          }
+          return false;
+        }
+        persistedNewValue = true;
+        setTelemetryCollectionPreference(enabled);
+        final applied = await _applyTelemetryPreference(
+          enabled: enabled,
+          clearData: !enabled,
+        );
+        if (!applied) {
+          await _rollbackTelemetryPreference(previous, reconcileSdk: true);
+          return false;
+        }
+        _telemetryEnabled = enabled;
+        setTelemetryCollectionPreference(enabled);
+        if (enabled) {
+          unawaited(syncTelemetryUserProperties());
+        }
+        return true;
+      } catch (error, stackTrace) {
+        if (persistedNewValue) {
+          await _rollbackTelemetryPreference(previous, reconcileSdk: true);
+        } else if (!enabled) {
+          setTelemetryCollectionPreference(previous);
+        }
+        debugPrint('[BapU] telemetry preference update failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+        return false;
+      } finally {
+        _telemetryUpdating = false;
+        if (!_disposed) notifyListeners();
+      }
+    });
+  }
 
-  Future<void> _rollbackTelemetryPreference(bool previous) async {
+  Future<void> _rollbackTelemetryPreference(
+    bool previous, {
+    bool reconcileSdk = false,
+  }) async {
     setTelemetryCollectionPreference(previous);
+    if (reconcileSdk) {
+      try {
+        final reconciled = await _applyTelemetryPreference(
+          enabled: previous,
+          clearData: false,
+        );
+        if (!reconciled) {
+          debugPrint('[BapU] telemetry SDK rollback returned false');
+        }
+      } catch (error, stackTrace) {
+        debugPrint('[BapU] telemetry SDK rollback failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    }
     try {
       final reverted = await saveTelemetryEnabled(_prefs, previous);
       if (!reverted) {
@@ -978,9 +1014,13 @@ class BapuSettings extends ChangeNotifier {
     }
     if (!isReleaseMode) return;
     await _enqueueTelemetry(() async {
-      if (_disposed || !_telemetryEnabled) return;
+      if (_disposed || !_telemetryEnabled || !isTelemetryCollectionEnabled) {
+        return;
+      }
       await initializeWebAnalytics(adapter: _telemetryPlatformAdapter);
-      if (_disposed || !_telemetryEnabled) return;
+      if (_disposed || !_telemetryEnabled || !isTelemetryCollectionEnabled) {
+        return;
+      }
       await syncTelemetryUserProperties(includeWidgets: false);
     });
   }
