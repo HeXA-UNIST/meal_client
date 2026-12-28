@@ -117,8 +117,13 @@ jobs:
           print(max(candidates)[1])
           PY
           )
-          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
+          # 실제 단위 테스트 23개는 BapUWidgetTests에 모여 있고 RunnerTests는 빈 템플릿뿐이다.
+          # 전용 스킴·병렬 비활성화·Flutter SPM 캐시 재사용·-quiet로 불필요한 재빌드·시뮬레이터 클론·로그 폭증을 줄인다.
+          xcodebuild test -workspace ios/Runner.xcworkspace -scheme BapUWidgetTests \
             -destination "platform=iOS Simulator,id=$simulator" \
+            -clonedSourcePackagesDirPath build/ios/SourcePackages \
+            -parallel-testing-enabled NO \
+            -quiet \
             -resultBundlePath "$RUNNER_TEMP/BapU-PR-tests-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.xcresult" \
             CODE_SIGNING_ALLOWED=NO
 
