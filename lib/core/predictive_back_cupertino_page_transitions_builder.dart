@@ -11,9 +11,12 @@ class PredictiveBackCupertinoPageTransitionsBuilder
     extends PageTransitionsBuilder {
   const PredictiveBackCupertinoPageTransitionsBuilder();
 
+  // 기본 Cupertino 전환(500ms)은 감속 꼬리가 길고 Predictive Back 커밋의 선형 이동도
+  // 느리게 체감되어, iOS 스와이프 마무리 시간과 같은 350ms로 줄인다.
+  static const Duration _kTransitionDuration = Duration(milliseconds: 350);
+
   @override
-  Duration get transitionDuration =>
-      CupertinoRouteTransitionMixin.kTransitionDuration;
+  Duration get transitionDuration => _kTransitionDuration;
 
   @override
   Widget buildTransitions<T>(
