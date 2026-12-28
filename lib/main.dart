@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 
 import 'package:meal_client/core/native_startup.dart';
+import 'package:meal_client/core/predictive_back_cupertino_page_transitions_builder.dart';
 import 'package:meal_client/core/telemetry/telemetry.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
 import 'package:meal_client/features/home/home_page.dart';
@@ -29,6 +30,17 @@ const _pretendardTextTheme = TextTheme(
   bodyLarge: TextStyle(fontWeight: FontWeight.w500),
   bodyMedium: TextStyle(fontWeight: FontWeight.w500),
   bodySmall: TextStyle(fontWeight: FontWeight.w500),
+);
+
+const _defaultPageTransitionsTheme = PageTransitionsTheme();
+
+// Flutter 기본 플랫폼 전환은 유지하고 Android만 Cupertino 스타일 + Predictive Back으로 교체한다.
+final _pageTransitionsTheme = PageTransitionsTheme(
+  builders: {
+    ..._defaultPageTransitionsTheme.builders,
+    TargetPlatform.android:
+        const PredictiveBackCupertinoPageTransitionsBuilder(),
+  },
 );
 
 ThemeData _buildTheme(Brightness brightness) {
@@ -53,6 +65,7 @@ ThemeData _buildTheme(Brightness brightness) {
     textTheme: _pretendardTextTheme,
     primaryTextTheme: _pretendardTextTheme,
     brightness: brightness,
+    pageTransitionsTheme: _pageTransitionsTheme,
     colorScheme: colorScheme,
     dialogTheme: DialogThemeData(backgroundColor: colorScheme.surfaceContainer),
   );
