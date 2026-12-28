@@ -60,6 +60,35 @@ jobs:
         run: flutter build ios --simulator --debug --no-codesign
         shell: bash
 
+      - name: Verify iOS debug Firebase plist and resources
+        if: inputs.ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_dir="build/ios/iphonesimulator/Runner.app"
+          test -f "$app_dir/Info.plist"
+          test -f "$app_dir/PrivacyInfo.xcprivacy"
+          test -f "$app_dir/en.lproj/InfoPlist.strings"
+          test -f "$app_dir/ko.lproj/InfoPlist.strings"
+          python3 - "$app_dir/Info.plist" "$app_dir/PrivacyInfo.xcprivacy" <<'PY'
+          import plistlib, sys
+          d = plistlib.load(open(sys.argv[1], "rb"))
+          for k, expected in (
+              ("FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED", True),
+              ("FirebaseCrashlyticsCollectionEnabled", False),
+          ):
+              v = d.get(k)
+              assert type(v) is bool and v is expected, f"{k}: expected {expected}, got {v!r}"
+          p = plistlib.load(open(sys.argv[2], "rb"))
+          reasons = [
+              r
+              for item in p.get("NSPrivacyAccessedAPITypes", [])
+              if item.get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"
+              for r in item.get("NSPrivacyAccessedAPITypeReasons", [])
+          ]
+          assert "1C8F.1" in reasons, f"PrivacyInfo.xcprivacy missing 1C8F.1: {reasons!r}"
+          PY
+
       - name: iOS unit tests
         if: inputs.ci
         shell: bash
@@ -204,7 +233,10 @@ jobs:
               fi
             done < <(find "$app_dir/Frameworks" -type f -print0)
           fi
-          python3 - "$app_dir/Info.plist" <<'PY'
+          test -f "$app_dir/PrivacyInfo.xcprivacy"
+          test -f "$app_dir/en.lproj/InfoPlist.strings"
+          test -f "$app_dir/ko.lproj/InfoPlist.strings"
+          python3 - "$app_dir/Info.plist" "$app_dir/PrivacyInfo.xcprivacy" <<'PY'
           import plistlib, sys
           d = plistlib.load(open(sys.argv[1], "rb"))
           for k, expected in (
@@ -213,6 +245,14 @@ jobs:
           ):
               v = d.get(k)
               assert type(v) is bool and v is expected, f"{k}: expected {expected}, got {v!r}"
+          p = plistlib.load(open(sys.argv[2], "rb"))
+          reasons = [
+              r
+              for item in p.get("NSPrivacyAccessedAPITypes", [])
+              if item.get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"
+              for r in item.get("NSPrivacyAccessedAPITypeReasons", [])
+          ]
+          assert "1C8F.1" in reasons, f"PrivacyInfo.xcprivacy missing 1C8F.1: {reasons!r}"
           PY
 
       - name: Upload IPA
