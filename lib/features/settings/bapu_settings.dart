@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:meal_client/core/constants.dart';
+import 'package:meal_client/core/telemetry/analytics.dart';
 import 'package:meal_client/core/telemetry/telemetry.dart';
 import 'package:meal_client/domain/allergen.dart';
 import 'package:meal_client/features/widget/widget_service.dart';
@@ -40,6 +41,8 @@ typedef MealCacheRevisionSnapshotReader =
 typedef NotificationPersistenceRunner = Future<bool> Function(
   Future<bool> Function() write,
 );
+typedef WidgetTelemetrySnapshotReader =
+    Future<WidgetTelemetrySnapshot?> Function();
 
 const foregroundMealRefreshInterval = Duration(hours: 1);
 
@@ -62,6 +65,8 @@ class BapuSettings extends ChangeNotifier {
   Future<void> _telemetryMutationQueue = Future.value();
   final TelemetryPreferenceApplier _applyTelemetryPreference;
   final TelemetryPlatformAdapter _telemetryPlatformAdapter;
+  final AnalyticsUserPropertiesRecorder _recordAnalyticsUserProperties;
+  final WidgetTelemetrySnapshotReader _readWidgetTelemetrySnapshot;
   Locale _locale;
   final NotificationScheduleCoordinator _notificationScheduleCoordinator;
   final Future<bool> Function() _requestNotificationPermission;
@@ -180,6 +185,8 @@ class BapuSettings extends ChangeNotifier {
     NotificationPersistenceRunner? notificationPersistenceRunner,
     TelemetryPreferenceApplier? telemetryPreferenceApplier,
     TelemetryPlatformAdapter? telemetryPlatformAdapter,
+    AnalyticsUserPropertiesRecorder? analyticsUserPropertiesRecorder,
+    WidgetTelemetrySnapshotReader? widgetTelemetrySnapshotReader,
   }) : _notificationScheduleCoordinator =
            notificationScheduleCoordinator ?? NotificationScheduleCoordinator(),
        _requestNotificationPermission =
@@ -203,6 +210,10 @@ class BapuSettings extends ChangeNotifier {
            telemetryPreferenceApplier ?? applyDefaultTelemetryPreference,
        _telemetryPlatformAdapter =
            telemetryPlatformAdapter ?? defaultTelemetryPlatformAdapter,
+       _recordAnalyticsUserProperties =
+           analyticsUserPropertiesRecorder ?? recordAnalyticsUserProperties,
+       _readWidgetTelemetrySnapshot =
+           widgetTelemetrySnapshotReader ?? readWidgetTelemetrySnapshot,
        _allergy = _loadAllergy(_prefs),
        _notification = loadNotificationSettings(_prefs),
        _themeMode = _loadThemeMode(_prefs),
@@ -237,6 +248,10 @@ class BapuSettings extends ChangeNotifier {
       _allergy.enabledIds.map((e) => '$e').toList(),
     );
     notifyListeners();
+    _syncTelemetryProperties({
+      'allergy_enabled': '${_allergy.enabledIds.isNotEmpty}',
+      'allergy_count': '${_allergy.enabledIds.length}',
+    });
   }
 
   // --- 알림 ---
@@ -335,6 +350,7 @@ class BapuSettings extends ChangeNotifier {
     if (_disposed) return;
     await syncMealBackgroundRefresh();
     if (_disposed) return;
+    unawaited(_syncWidgetTelemetryUserProperties());
     // 알림을 켜지 않았으면 권한이 없는 게 정상이라 확인할 이유가 없다.
     // 단, 권한 거부 안내에서 시스템 설정을 열었다가 돌아온 경우는 확인해야
     // 저장된 notAuthorized 상태가 갱신된다.
@@ -598,12 +614,18 @@ class BapuSettings extends ChangeNotifier {
           await _runNotificationReschedule(immediately: true);
         } else {
           await _startDebouncedNotificationReschedule();
+          _syncTelemetryProperties(
+            buildNotificationAnalyticsUserProperties(_notification),
+          );
           return true;
         }
       } else {
         await _runCancelAllMealNotifications();
       }
       _setNotificationSyncFailed(false);
+      _syncTelemetryProperties(
+        buildNotificationAnalyticsUserProperties(_notification),
+      );
       return true;
     } catch (error, stackTrace) {
       if (rollbackOnSyncFailure) {
@@ -803,6 +825,7 @@ class BapuSettings extends ChangeNotifier {
         if (_disposed) return;
         _locale = locale;
         notifyListeners();
+        _syncTelemetryProperties({'app_locale': locale.languageCode});
         if (_notificationPlatform != MealNotificationPlatform.unsupported) {
           try {
             await refreshWidgets(throwOnFailure: true);
@@ -837,6 +860,7 @@ class BapuSettings extends ChangeNotifier {
   Future<void> setThemeMode(ThemeMode mode) {
     _themeMode = mode;
     notifyListeners();
+    _syncTelemetryProperties({'theme_mode': mode.name});
     return _syncThemeMode(mode);
   }
 
@@ -907,6 +931,9 @@ class BapuSettings extends ChangeNotifier {
       }
       _telemetryEnabled = enabled;
       setTelemetryCollectionPreference(enabled);
+      if (enabled) {
+        unawaited(syncTelemetryUserProperties());
+      }
       return true;
     } catch (error, stackTrace) {
       if (persistedNewValue) {
@@ -953,7 +980,48 @@ class BapuSettings extends ChangeNotifier {
     await _enqueueTelemetry(() async {
       if (_disposed || !_telemetryEnabled) return;
       await initializeWebAnalytics(adapter: _telemetryPlatformAdapter);
+      if (_disposed || !_telemetryEnabled) return;
+      await syncTelemetryUserProperties(includeWidgets: false);
     });
+  }
+
+  /// 현재 설정 상태(테마·언어·알레르기·모바일 알림·홈 화면 위젯)를 GA4 사용자 속성으로 동기화한다.
+  Future<void> syncTelemetryUserProperties({bool includeWidgets = true}) async {
+    if (_disposed || !_telemetryEnabled) return;
+    final includeMobile =
+        _notificationPlatform != MealNotificationPlatform.unsupported;
+    WidgetTelemetrySnapshot? widgetSnapshot;
+    if (includeMobile && includeWidgets) {
+      widgetSnapshot = await _readWidgetTelemetrySnapshot();
+      if (_disposed || !_telemetryEnabled) return;
+    }
+    final properties = buildSettingsAnalyticsUserProperties(
+      themeMode: _themeMode.name,
+      languageCode: _locale.languageCode,
+      allergyEnabledIds: _allergy.enabledIds,
+      notification: _notification,
+      includeMobileFeatures: includeMobile,
+      widgetSnapshot: widgetSnapshot,
+    );
+    await _recordAnalyticsUserProperties(properties);
+  }
+
+  Future<void> _syncWidgetTelemetryUserProperties() async {
+    if (_disposed ||
+        !_telemetryEnabled ||
+        _notificationPlatform == MealNotificationPlatform.unsupported) {
+      return;
+    }
+    final snapshot = await _readWidgetTelemetrySnapshot();
+    if (_disposed || !_telemetryEnabled || snapshot == null) return;
+    await _recordAnalyticsUserProperties(
+      buildWidgetAnalyticsUserProperties(snapshot),
+    );
+  }
+
+  void _syncTelemetryProperties(Map<String, String> properties) {
+    if (_disposed || !_telemetryEnabled) return;
+    unawaited(_recordAnalyticsUserProperties(properties));
   }
 
   Future<T> _enqueueTelemetry<T>(Future<T> Function() action) {
@@ -971,6 +1039,10 @@ class BapuSettings extends ChangeNotifier {
     // 개인정보(수집 허용) 설정은 언어 설정과 마찬가지로 초기화 대상에서 제외한다.
     _allergy = _allergy.reset();
     unawaited(_prefs.setStringList(StorageKeys.allergenIds, []));
+    _syncTelemetryProperties(const {
+      'allergy_enabled': 'false',
+      'allergy_count': '0',
+    });
     unawaited(setThemeMode(ThemeMode.system));
     unawaited(setSnowfallEnabled(null));
     unawaited(

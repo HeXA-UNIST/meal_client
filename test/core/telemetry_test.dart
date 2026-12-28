@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart' show FlutterError, FlutterErrorDetails;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_client/core/telemetry/analytics.dart';
 import 'package:meal_client/core/telemetry/telemetry.dart';
+import 'package:meal_client/domain/meal.dart';
+import 'package:meal_client/features/notification/meal_notification_period.dart';
+import 'package:meal_client/features/settings/notification/notification_settings.dart';
 
 class _FakeTelemetryAdapter extends TelemetryPlatformAdapter {
   _FakeTelemetryAdapter({
@@ -355,4 +358,135 @@ void main() {
       expect(events, ['ui_click']);
     },
   );
+
+  group('Analytics 사용자 속성', () {
+    test('설정 스냅샷을 플랫폼별 사용자 속성으로 직렬화하고 길이 제한을 지킨다', () {
+      final allNotification = NotificationSettings(
+        enabled: true,
+        alertTimes: {
+          for (final period in MealNotificationPeriod.values)
+            period: period.defaultSlot,
+        },
+        cafeterias: const {Cafeteria.student, Cafeteria.faculty},
+        dormMenuTypes: const {DormMenuType.korean, DormMenuType.halal},
+      );
+
+      final androidProps = buildSettingsAnalyticsUserProperties(
+        themeMode: 'dark',
+        languageCode: 'ko',
+        allergyEnabledIds: const {1, 5, 10},
+        notification: allNotification,
+        includeMobileFeatures: true,
+        widgetSnapshot: (
+          hasWidget: true,
+          androidSizes: const [
+            '2x2',
+            '2x2',
+            '3x2',
+            '4x2',
+            '5x2',
+            '6x2',
+            '7x2',
+            '8x2',
+            '9x2',
+            '10x2',
+            '11x2',
+          ],
+        ),
+      );
+      expect(androidProps['theme_mode'], 'dark');
+      expect(androidProps['app_locale'], 'ko');
+      expect(androidProps['allergy_enabled'], 'true');
+      expect(androidProps['allergy_count'], '3');
+      expect(androidProps['notif_enabled'], 'true');
+      expect(androidProps['notif_periods'], 'morning,lunch,dinner,night');
+      expect(
+        androidProps['notif_cafeterias'],
+        'dorm_ko,dorm_halal,student,faculty',
+      );
+      expect(androidProps['has_home_widget'], 'true');
+      expect(
+        androidProps['android_widget_sizes']!.length,
+        lessThanOrEqualTo(36),
+      );
+      expect(
+        androidProps['android_widget_sizes'],
+        startsWith('2x2,3x2,4x2,5x2,6x2,7x2,8x2,9x2'),
+      );
+
+      final iosProps = buildSettingsAnalyticsUserProperties(
+        themeMode: 'light',
+        languageCode: 'en',
+        allergyEnabledIds: const {},
+        notification: NotificationSettings(enabled: false),
+        includeMobileFeatures: true,
+        widgetSnapshot: (hasWidget: false, androidSizes: null),
+      );
+      expect(iosProps['allergy_enabled'], 'false');
+      expect(iosProps['allergy_count'], '0');
+      expect(iosProps['notif_enabled'], 'false');
+      expect(iosProps['notif_periods'], 'none');
+      expect(iosProps['notif_cafeterias'], 'none');
+      expect(iosProps['has_home_widget'], 'false');
+      expect(iosProps.containsKey('android_widget_sizes'), isFalse);
+
+      final webProps = buildSettingsAnalyticsUserProperties(
+        themeMode: 'system',
+        languageCode: 'ko',
+        allergyEnabledIds: const {2},
+        notification: allNotification,
+        includeMobileFeatures: false,
+      );
+      expect(webProps.keys.toSet(), {
+        'theme_mode',
+        'app_locale',
+        'allergy_enabled',
+        'allergy_count',
+      });
+    });
+
+    test('사용자 속성 전송은 Release+허용 시에만 동작하고 Web 미초기화 시 차단한다', () async {
+      final recorded = <String, String?>{};
+      setTelemetryCollectionPreference(false);
+      await recordAnalyticsUserProperties(
+        const {'theme_mode': 'dark'},
+        isWeb: false,
+        isReleaseMode: true,
+        hasInitializedApp: () => true,
+        setUserProperty: (name, value) async => recorded[name] = value,
+      );
+      expect(recorded, isEmpty);
+
+      setTelemetryCollectionPreference(true);
+      await recordAnalyticsUserProperties(
+        const {'theme_mode': 'dark'},
+        isWeb: false,
+        isReleaseMode: false,
+        hasInitializedApp: () => true,
+        setUserProperty: (name, value) async => recorded[name] = value,
+      );
+      expect(recorded, isEmpty);
+
+      await recordAnalyticsUserProperties(
+        const {'theme_mode': 'dark'},
+        isWeb: true,
+        isReleaseMode: true,
+        hasInitializedApp: () => true,
+        hasInitializedWebAnalytics: () => false,
+        setUserProperty: (name, value) async => recorded[name] = value,
+      );
+      expect(recorded, isEmpty);
+
+      await recordAnalyticsUserProperties(
+        const {'theme_mode': 'dark', 'app_locale': 'en'},
+        isWeb: true,
+        isReleaseMode: true,
+        hasInitializedApp: () => true,
+        hasInitializedWebAnalytics: () => true,
+        isAnalyticsSupported: () async => true,
+        setUserProperty: (name, value) async => recorded[name] = value,
+      );
+      expect(recorded, {'theme_mode': 'dark', 'app_locale': 'en'});
+    });
+  });
 }

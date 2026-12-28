@@ -1,14 +1,19 @@
 package pro.hexa.meal.meal_client
 
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences  // getWidgetConfigPrefs 에서 사용
+import android.os.Build
+import android.util.SizeF
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.TextView
+import kotlin.math.roundToInt
 
 /** 본문은 이 크기 아래로 축소하지 않고, 위젯 크기 여유에 맞춰 열 구성별 상한까지 확대한다. */
 const val WIDGET_MENU_MIN_TEXT_SP = 12f
@@ -510,4 +515,48 @@ fun RemoteViews.bindFoodType(context: Context, tvFoodType: Int, cafeteria: Int) 
     } else {
         setViewVisibility(tvFoodType, android.view.View.GONE)
     }
+}
+
+/**
+ * AOSP Launcher3 셀 공식(70×n − 30dp)으로 위젯 dp 크기를 추정 셀 크기(예: "2x2", "4x2")로 바꾼다.
+ */
+internal fun androidWidgetCellSize(widthDp: Float, heightDp: Float): Pair<Int, Int>? {
+    if (widthDp <= 0f || heightDp <= 0f) return null
+    val widthCells = ((widthDp + 30f) / 70f).roundToInt().coerceAtLeast(1)
+    val heightCells = ((heightDp + 30f) / 70f).roundToInt().coerceAtLeast(1)
+    return widthCells to heightCells
+}
+
+internal fun androidWidgetCellSizeLabel(widthDp: Float, heightDp: Float): String? =
+    androidWidgetCellSize(widthDp, heightDp)?.let { (w, h) -> "${w}x${h}" }
+
+/**
+ * 설치된 Android 위젯들의 세로 기준 추정 셀 크기 목록(중복 제거·정렬)을 반환한다.
+ */
+@Suppress("DEPRECATION")
+fun resolveAndroidWidgetSizeLabels(context: Context): List<String> {
+    val manager = AppWidgetManager.getInstance(context)
+    val provider = ComponentName(context, BapUWidget2x2Provider::class.java)
+    val widgetIds = manager.getAppWidgetIds(provider)
+    if (widgetIds.isEmpty()) return emptyList()
+
+    val cells = mutableSetOf<Pair<Int, Int>>()
+    for (widgetId in widgetIds) {
+        val options = manager.getAppWidgetOptions(widgetId)
+        var widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).toFloat()
+        var heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).toFloat()
+        if ((widthDp <= 0f || heightDp <= 0f) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val portrait = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                ?.filter { it.width > 0f && it.height > 0f }
+                ?.minByOrNull { it.width }
+            if (portrait != null) {
+                widthDp = portrait.width
+                heightDp = portrait.height
+            }
+        }
+        androidWidgetCellSize(widthDp, heightDp)?.let { cells.add(it) }
+    }
+    return cells
+        .sortedWith(compareBy<Pair<Int, Int>>({ it.first }, { it.second }))
+        .map { (w, h) -> "${w}x${h}" }
 }

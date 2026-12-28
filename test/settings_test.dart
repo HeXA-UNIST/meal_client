@@ -8,12 +8,15 @@ import 'package:meal_client/core/telemetry/telemetry.dart';
 import 'package:meal_client/domain/meal.dart';
 import 'package:meal_client/features/meal/meal_cache.dart';
 import 'package:meal_client/features/meal/meal_refresh_service.dart';
+import 'package:meal_client/features/notification/meal_notification_period.dart';
 import 'package:meal_client/features/notification/notification_scheduler.dart';
 import 'package:meal_client/features/notification/notification_service.dart';
 import 'package:meal_client/features/notification/notification_platform.dart';
 import 'package:meal_client/features/settings/allergy/allergy_settings.dart';
 import 'package:meal_client/features/settings/bapu_settings.dart';
 import 'package:meal_client/features/settings/locale_settings.dart';
+import 'package:meal_client/features/settings/notification/notification_settings.dart';
+import 'package:meal_client/features/widget/widget_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -909,6 +912,107 @@ void main() {
       expect(isTelemetryCollectionEnabled, isFalse);
       expect(calls, [(false, true)]);
       expect(adapter.analyticsCollectionEnabled, isTrue);
+    });
+
+    test('설정 변경·시작·복귀 시 GA4 사용자 속성을 동기화하고 opt-out 시 기록하지 않는다', () async {
+      final recorded = <Map<String, String>>[];
+      WidgetTelemetrySnapshot widgetSnapshot = (
+        hasWidget: true,
+        androidSizes: const ['2x2'],
+      );
+      VoidCallback? onResume;
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settings = BapuSettings(
+        prefs,
+        initialLocale: const Locale('ko'),
+        notificationPlatform: MealNotificationPlatform.android,
+        resumeListenerRegistrar: (listener) {
+          onResume = listener;
+          return () {};
+        },
+        notificationPermissionRequester: () async => true,
+        notificationAuthorizationStatusReader: () async =>
+            MealNotificationAuthorizationStatus.enabled,
+        notificationScheduleCoordinator: NotificationScheduleCoordinator(
+          debounce: Duration.zero,
+          schedule: (_, {required isCurrent}) async {},
+          cancel: () async {},
+        ),
+        telemetryPreferenceApplier: ({
+          required bool enabled,
+          required bool clearData,
+        }) async => true,
+        analyticsUserPropertiesRecorder: (props) async {
+          recorded.add(Map<String, String>.from(props));
+        },
+        widgetTelemetrySnapshotReader: () async => widgetSnapshot,
+      );
+      settingsToDispose.add(settings);
+
+      await settings.syncTelemetryUserProperties();
+      expect(recorded.last, {
+        'theme_mode': 'system',
+        'app_locale': 'ko',
+        'allergy_enabled': 'false',
+        'allergy_count': '0',
+        'notif_enabled': 'false',
+        'notif_periods': 'none',
+        'notif_cafeterias': 'none',
+        'has_home_widget': 'true',
+        'android_widget_sizes': '2x2',
+      });
+
+      await settings.setThemeMode(ThemeMode.dark);
+      await _waitUntil(() => recorded.last['theme_mode'] == 'dark');
+
+      await settings.setLocale(const Locale('en'));
+      await _waitUntil(() => recorded.last['app_locale'] == 'en');
+
+      settings.toggleAllergen(1);
+      await _waitUntil(
+        () =>
+            recorded.last['allergy_enabled'] == 'true' &&
+            recorded.last['allergy_count'] == '1',
+      );
+
+      expect(
+        await settings.setNotificationEnabled(true),
+        NotificationEnableResult.enabled,
+      );
+      settings.setPeriodAlertTime(
+        MealNotificationPeriod.lunch,
+        MealNotificationPeriod.lunch.defaultSlot,
+      );
+      settings.setNotificationDormMenuTypes(const {DormMenuType.halal});
+      settings.setNotificationCafeterias(const {Cafeteria.student});
+      await _waitUntil(
+        () =>
+            recorded.last['notif_enabled'] == 'true' &&
+            recorded.last['notif_periods'] == 'lunch' &&
+            recorded.last['notif_cafeterias'] == 'dorm_halal,student',
+      );
+
+      widgetSnapshot = (hasWidget: true, androidSizes: const ['2x2', '4x2']);
+      onResume!();
+      await _waitUntil(
+        () => recorded.last['android_widget_sizes'] == '2x2,4x2',
+      );
+
+      // opt-out 상태에서는 변경 시 사용자 속성을 기록하지 않는다.
+      await settings.setTelemetryEnabled(false);
+      final countAfterOptOut = recorded.length;
+      await settings.setThemeMode(ThemeMode.light);
+      settings.toggleAllergen(2);
+      await Future<void>.delayed(Duration.zero);
+      expect(recorded.length, countAfterOptOut);
+
+      // 다시 opt-in하면 현재 전체 상태를 재동기화한다.
+      await settings.setTelemetryEnabled(true);
+      await _waitUntil(() => recorded.length > countAfterOptOut);
+      expect(recorded.last['theme_mode'], 'light');
+      expect(recorded.last['allergy_count'], '2');
+      expect(recorded.last['notif_cafeterias'], 'dorm_halal,student');
     });
   });
 }

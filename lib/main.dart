@@ -89,6 +89,9 @@ void main() async {
   final settings = BapuSettings(prefs, initialLocale: locale);
   // 앱 시작 시 native pending 요청을 현재 설정에 맞춘다.
   settings.rescheduleMealNotifications();
+  if (!kIsWeb) {
+    unawaited(settings.syncTelemetryUserProperties());
+  }
 
   runApp(
     ChangeNotifierProvider<BapuSettings>(
