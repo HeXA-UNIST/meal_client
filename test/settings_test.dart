@@ -4,15 +4,19 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_client/core/constants.dart';
+import 'package:meal_client/core/telemetry/telemetry.dart';
 import 'package:meal_client/domain/meal.dart';
 import 'package:meal_client/features/meal/meal_cache.dart';
 import 'package:meal_client/features/meal/meal_refresh_service.dart';
+import 'package:meal_client/features/notification/meal_notification_period.dart';
 import 'package:meal_client/features/notification/notification_scheduler.dart';
 import 'package:meal_client/features/notification/notification_service.dart';
 import 'package:meal_client/features/notification/notification_platform.dart';
 import 'package:meal_client/features/settings/allergy/allergy_settings.dart';
 import 'package:meal_client/features/settings/bapu_settings.dart';
 import 'package:meal_client/features/settings/locale_settings.dart';
+import 'package:meal_client/features/settings/notification/notification_settings.dart';
+import 'package:meal_client/features/widget/widget_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -99,6 +103,7 @@ void main() {
       for (final settings in settingsToDispose) {
         settings.dispose();
       }
+      resetTelemetrySessionState();
     });
 
     test('기본값으로 초기화', () async {
@@ -777,7 +782,290 @@ void main() {
       expect(waitForNextWeek, isTrue);
       expect(scheduleCount, 2);
     });
+
+    test('사용 통계·오류 보고 토글은 기본 true이며 끄기·켜기 시 영속화와 데이터 삭제 인자를 전달한다', () async {
+      final calls = <(bool, bool)>[];
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settings = BapuSettings(
+        prefs,
+        notificationPlatform: MealNotificationPlatform.unsupported,
+        telemetryPreferenceApplier:
+            ({required bool enabled, required bool clearData}) async {
+              calls.add((enabled, clearData));
+              return true;
+            },
+      );
+      settingsToDispose.add(settings);
+
+      expect(settings.telemetryEnabled, isTrue);
+
+      final disableOk = await settings.setTelemetryEnabled(false);
+      expect(disableOk, isTrue);
+      expect(settings.telemetryEnabled, isFalse);
+      expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
+      expect(calls, [(false, true)]);
+
+      final enableOk = await settings.setTelemetryEnabled(true);
+      expect(enableOk, isTrue);
+      expect(settings.telemetryEnabled, isTrue);
+      expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
+      expect(calls, [(false, true), (true, false)]);
+    });
+
+    test(
+      '개인정보 설정 적용이 실패하거나 예외가 나면 켜기·끄기 모두 SDK와 저장값을 이전 상태로 롤백해 재시도할 수 있다',
+      () async {
+        bool? failNextWith; // true: throw, false: return false, null: succeed
+        final calls = <(bool, bool)>[];
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final settings = BapuSettings(
+          prefs,
+          notificationPlatform: MealNotificationPlatform.unsupported,
+          telemetryPreferenceApplier:
+              ({required bool enabled, required bool clearData}) async {
+                calls.add((enabled, clearData));
+                final fail = failNextWith;
+                if (fail != null) {
+                  failNextWith = null;
+                  if (fail) throw StateError('apply boom');
+                  return false;
+                }
+                return true;
+              },
+        );
+        settingsToDispose.add(settings);
+
+        // ON -> OFF 실패(false/예외) 시 이전 상태(true)로 저장값과 SDK를 롤백한다.
+        failNextWith = false;
+        expect(await settings.setTelemetryEnabled(false), isFalse);
+        expect(settings.telemetryEnabled, isTrue);
+        expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
+        expect(isTelemetryCollectionEnabled, isTrue);
+
+        failNextWith = true;
+        expect(await settings.setTelemetryEnabled(false), isFalse);
+        expect(settings.telemetryEnabled, isTrue);
+        expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
+        expect(isTelemetryCollectionEnabled, isTrue);
+
+        expect(await settings.setTelemetryEnabled(false), isTrue);
+        expect(settings.telemetryEnabled, isFalse);
+        expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
+        expect(isTelemetryCollectionEnabled, isFalse);
+
+        // OFF -> ON 실패(false/예외) 시 이전 상태(false)로 저장값과 SDK를 롤백한다.
+        failNextWith = false;
+        expect(await settings.setTelemetryEnabled(true), isFalse);
+        expect(settings.telemetryEnabled, isFalse);
+        expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
+        expect(isTelemetryCollectionEnabled, isFalse);
+
+        failNextWith = true;
+        expect(await settings.setTelemetryEnabled(true), isFalse);
+        expect(settings.telemetryEnabled, isFalse);
+        expect(prefs.getBool(StorageKeys.telemetryEnabled), isFalse);
+        expect(isTelemetryCollectionEnabled, isFalse);
+
+        expect(await settings.setTelemetryEnabled(true), isTrue);
+        expect(settings.telemetryEnabled, isTrue);
+        expect(prefs.getBool(StorageKeys.telemetryEnabled), isTrue);
+        expect(isTelemetryCollectionEnabled, isTrue);
+        expect(calls, [
+          (false, true),
+          (true, false),
+          (false, true),
+          (true, false),
+          (false, true),
+          (true, false),
+          (false, false),
+          (true, false),
+          (false, false),
+          (true, false),
+        ]);
+      },
+    );
+
+    test('Web 시작 초기화 도중 opt-out하면 즉시 중단 가드가 작동해 수집을 켜지 않는다', () async {
+      final initStarted = Completer<void>();
+      final initCompleter = Completer<void>();
+      final adapter = _BlockingWebTelemetryAdapter(
+        onInitialize: () async {
+          initStarted.complete();
+          await initCompleter.future;
+        },
+      );
+      final calls = <(bool, bool)>[];
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settings = BapuSettings(
+        prefs,
+        notificationPlatform: MealNotificationPlatform.unsupported,
+        telemetryPlatformAdapter: adapter,
+        telemetryPreferenceApplier:
+            ({required bool enabled, required bool clearData}) async {
+              calls.add((enabled, clearData));
+              return true;
+            },
+      );
+      settingsToDispose.add(settings);
+
+      final launchFuture = settings.startWebTelemetryOnLaunch(
+        isWeb: true,
+        isReleaseMode: true,
+      );
+      await initStarted.future;
+
+      final optOutFuture = settings.setTelemetryEnabled(false);
+      // 큐 대기 전 즉시 opt-out 플래그가 내려가므로 초기화 완료 후에도 수집을 켜지 않는다.
+      initCompleter.complete();
+      await Future.wait([launchFuture, optOutFuture]);
+
+      expect(settings.telemetryEnabled, isFalse);
+      expect(isTelemetryCollectionEnabled, isFalse);
+      expect(calls, [(false, true)]);
+      expect(adapter.analyticsCollectionEnabled, isNull);
+    });
+
+    test('설정 변경·시작·복귀 시 GA4 사용자 속성을 동기화하고 opt-out 시 기록하지 않는다', () async {
+      final recorded = <Map<String, String>>[];
+      WidgetTelemetrySnapshot widgetSnapshot = (
+        hasWidget: true,
+        androidSizes: const ['2x2'],
+      );
+      VoidCallback? onResume;
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settings = BapuSettings(
+        prefs,
+        initialLocale: const Locale('ko'),
+        notificationPlatform: MealNotificationPlatform.android,
+        resumeListenerRegistrar: (listener) {
+          onResume = listener;
+          return () {};
+        },
+        notificationPermissionRequester: () async => true,
+        notificationAuthorizationStatusReader: () async =>
+            MealNotificationAuthorizationStatus.enabled,
+        notificationScheduleCoordinator: NotificationScheduleCoordinator(
+          debounce: Duration.zero,
+          schedule: (_, {required isCurrent}) async {},
+          cancel: () async {},
+        ),
+        telemetryPreferenceApplier: ({
+          required bool enabled,
+          required bool clearData,
+        }) async => true,
+        analyticsUserPropertiesRecorder: (props) async {
+          recorded.add(Map<String, String>.from(props));
+        },
+        widgetTelemetrySnapshotReader: () async => widgetSnapshot,
+      );
+      settingsToDispose.add(settings);
+
+      await settings.syncTelemetryUserProperties();
+      expect(recorded.last, {
+        'theme_mode': 'system',
+        'app_locale': 'ko',
+        'allergy_enabled': 'false',
+        'allergy_count': '0',
+        'notif_enabled': 'false',
+        'notif_periods': 'none',
+        'notif_cafeterias': 'none',
+        'has_home_widget': 'true',
+        'android_widget_sizes': '2x2',
+      });
+
+      await settings.setThemeMode(ThemeMode.dark);
+      await _waitUntil(() => recorded.last['theme_mode'] == 'dark');
+
+      await settings.setLocale(const Locale('en'));
+      await _waitUntil(() => recorded.last['app_locale'] == 'en');
+
+      settings.toggleAllergen(1);
+      await _waitUntil(
+        () =>
+            recorded.last['allergy_enabled'] == 'true' &&
+            recorded.last['allergy_count'] == '1',
+      );
+
+      expect(
+        await settings.setNotificationEnabled(true),
+        NotificationEnableResult.enabled,
+      );
+      settings.setPeriodAlertTime(
+        MealNotificationPeriod.lunch,
+        MealNotificationPeriod.lunch.defaultSlot,
+      );
+      settings.setNotificationDormMenuTypes(const {DormMenuType.halal});
+      settings.setNotificationCafeterias(const {Cafeteria.student});
+      await _waitUntil(
+        () =>
+            recorded.last['notif_enabled'] == 'true' &&
+            recorded.last['notif_periods'] == 'lunch' &&
+            recorded.last['notif_cafeterias'] == 'dorm_halal,student',
+      );
+
+      widgetSnapshot = (hasWidget: true, androidSizes: const ['2x2', '4x2']);
+      onResume!();
+      await _waitUntil(
+        () => recorded.last['android_widget_sizes'] == '2x2,4x2',
+      );
+
+      // opt-out 상태에서는 변경 시 사용자 속성을 기록하지 않는다.
+      await settings.setTelemetryEnabled(false);
+      final countAfterOptOut = recorded.length;
+      await settings.setThemeMode(ThemeMode.light);
+      settings.toggleAllergen(2);
+      await Future<void>.delayed(Duration.zero);
+      expect(recorded.length, countAfterOptOut);
+
+      // 다시 opt-in하면 현재 전체 상태를 재동기화한다.
+      await settings.setTelemetryEnabled(true);
+      await _waitUntil(() => recorded.length > countAfterOptOut);
+      expect(recorded.last['theme_mode'], 'light');
+      expect(recorded.last['allergy_count'], '2');
+      expect(recorded.last['notif_cafeterias'], 'dorm_halal,student');
+
+      // 알림 재시도(retryNotificationSync) 성공 시에도 알림 사용자 속성을 동기화한다.
+      final countBeforeRetry = recorded.length;
+      expect(await settings.retryNotificationSync(), isTrue);
+      await _waitUntil(() => recorded.length > countBeforeRetry);
+      expect(recorded.last['notif_enabled'], 'true');
+      expect(recorded.last['notif_cafeterias'], 'dorm_halal,student');
+    });
   });
+}
+
+class _BlockingWebTelemetryAdapter extends Fake
+    implements TelemetryPlatformAdapter {
+  _BlockingWebTelemetryAdapter({required this.onInitialize});
+
+  final Future<void> Function() onInitialize;
+  bool? analyticsCollectionEnabled;
+
+  @override
+  Future<Object?> initializeApp() async {
+    await onInitialize();
+    return null;
+  }
+
+  @override
+  void markWebAnalyticsInitialized() {}
+
+  @override
+  Future<bool> isAnalyticsSupported() async => true;
+
+  @override
+  Future<void> setAnalyticsConsent({
+    required bool analyticsStorageGranted,
+  }) async {}
+
+  @override
+  Future<void> setAnalyticsCollectionEnabled(bool enabled) async {
+    analyticsCollectionEnabled = enabled;
+  }
 }
 
 Future<void> _waitUntil(bool Function() condition) async {

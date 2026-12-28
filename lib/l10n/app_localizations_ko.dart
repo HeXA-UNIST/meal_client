@@ -319,7 +319,28 @@ class AppLocalizationsKo extends AppLocalizations {
   String get notificationDaysLabel => '알림 받을 요일';
 
   @override
+  String get privacy => '개인정보';
+
+  @override
+  String get telemetrySettingTitle => '사용 통계 및 오류 보고서 보내기';
+
+  @override
+  String get telemetrySettingSubtitle => '밥먹어U 개선을 위해 익명으로 사용 정보를 수집합니다.';
+
+  @override
+  String get telemetryDisabledNotice => '정보 수집을 중단하고 저장된 데이터를 삭제했습니다.';
+
+  @override
+  String get telemetryUpdateFailed => '개인정보 설정을 적용하지 못했습니다. 다시 시도해 주세요.';
+
+  @override
   String get about => '앱 정보';
+
+  @override
+  String get privacyAndTerms => '개인정보 및 약관';
+
+  @override
+  String get legalAndLicenses => '약관 및 라이선스';
 
   @override
   String get termsOfService => '서비스 이용약관';

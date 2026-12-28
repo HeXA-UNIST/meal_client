@@ -326,7 +326,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationDaysLabel => 'Notification Days';
 
   @override
+  String get privacy => 'Privacy';
+
+  @override
+  String get telemetrySettingTitle => 'Send usage & crash reports';
+
+  @override
+  String get telemetrySettingSubtitle =>
+      'Anonymously collects usage info to improve BapU.';
+
+  @override
+  String get telemetryDisabledNotice =>
+      'Stopped collection and deleted stored data.';
+
+  @override
+  String get telemetryUpdateFailed =>
+      'Couldn\'t apply the privacy setting. Please try again.';
+
+  @override
   String get about => 'About';
+
+  @override
+  String get privacyAndTerms => 'Privacy & Terms';
+
+  @override
+  String get legalAndLicenses => 'Terms & Licenses';
 
   @override
   String get termsOfService => 'Terms of Service';

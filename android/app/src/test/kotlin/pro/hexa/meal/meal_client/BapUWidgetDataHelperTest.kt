@@ -23,4 +23,15 @@ class BapUWidgetDataHelperTest {
             assertEquals(expected, formatWidgetMenuItem(input))
         }
     }
+
+    @Test
+    fun `위젯 dp 크기를 AOSP 셀 공식 기준 크기 라벨로 변환한다`() {
+        assertEquals("2x2", androidWidgetCellSizeLabel(110f, 110f))
+        assertEquals("3x3", androidWidgetCellSizeLabel(180f, 180f))
+        assertEquals("4x2", androidWidgetCellSizeLabel(250f, 110f))
+        assertEquals(null, androidWidgetCellSizeLabel(0f, 110f))
+        assertEquals(null, androidWidgetCellSizeLabel(110f, -10f))
+        assertEquals(null, androidWidgetCellSizeLabel(Float.NaN, 110f))
+        assertEquals(null, androidWidgetCellSizeLabel(110f, Float.POSITIVE_INFINITY))
+    }
 }

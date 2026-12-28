@@ -30,5 +30,22 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "pro.hexa.meal.meal_client/widget_shared_storage",
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "getAndroidWidgetSizes") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            BapUWidgetUpdateDispatcher.execute {
+                try {
+                    val sizes = resolveAndroidWidgetSizeLabels(applicationContext)
+                    runOnUiThread { result.success(sizes) }
+                } catch (error: Exception) {
+                    runOnUiThread { result.error("WIDGET_SIZES_FAILED", error.message, null) }
+                }
+            }
+        }
     }
 }

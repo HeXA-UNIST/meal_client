@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart' show TimeOfDay;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:meal_client/core/telemetry/telemetry.dart';
 import 'package:meal_client/core/widget_shared_storage_io.dart';
 import 'package:meal_client/domain/meal.dart';
 import 'package:meal_client/features/info/info_refresh_service.dart';
@@ -18,13 +19,96 @@ import 'package:meal_client/l10n/app_localizations_ko.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  test('권한 복구 작업은 캐시 재조정 실패 시 재시도를 요청한다', () async {
+  test('병렬 갱신이 모두 실패해도 원래 오류와 스택을 각각 보고한다', () async {
+    final mealError = StateError('meal');
+    final infoError = StateError('info');
+    final stack = StackTrace.current;
+    final reports = <String, (Object, StackTrace)>{};
+    final result = await refreshBackgroundMealAndInfoCaches(
+      refreshMealCache: () async => Error.throwWithStackTrace(mealError, stack),
+      refreshInfoCache: () async => Error.throwWithStackTrace(infoError, stack),
+      refreshWidget: () async => fail('실패 뒤 위젯 갱신을 실행하면 안 됩니다'),
+      reportError: (stage, error, trace) async {
+        reports[stage] = (error, trace);
+      },
+    );
+    expect(result, isFalse);
+    expect(reports.keys, unorderedEquals(['meal', 'info']));
+    expect(reports['meal']!.$1, same(mealError));
+    expect(reports['info']!.$1, same(infoError));
+    expect(reports['meal']!.$2.toString(), stack.toString());
+  });
+
+  test('선택적 공지 갱신의 보고 실패도 위젯과 알림 갱신을 막지 않는다', () async {
+    final operations = <String>[];
+    final result = await refreshBackgroundMealAndInfoCaches(
+      platform: MealNotificationPlatform.android,
+      refreshMealCache: () async {},
+      refreshInfoCache: () async => throw StateError('info'),
+      refreshWidget: () async => operations.add('widget'),
+      reconcileNotifications: () async => operations.add('notification'),
+      reportError: (stage, error, stack) async {
+        operations.add(stage);
+        throw StateError('reporting');
+      },
+    );
+    expect(result, isTrue);
+    expect(operations, ['info', 'widget', 'notification']);
+  });
+
+  test('권한 복구 작업은 캐시 재조정 실패 시 오류를 보고하고 재시도를 요청한다', () async {
+    final reported = <String>[];
     expect(
       await recoverBackgroundMealNotifications(
         reconcileNotifications: () async => throw StateError('캐시 잠금 실패'),
+        reportError: (stage, error, stack) async => reported.add(stage),
       ),
       isFalse,
     );
+    expect(reported, ['notification permission recovery']);
+  });
+
+  test('백그라운드 오류 보고기는 파싱 원문(source)만 제거하고 메시지는 보존하며 보고 직전 동의를 재확인한다', () async {
+    final sanitized = sanitizeBackgroundErrorForReporting(
+      const FormatException('unexpected token', '{"secret":"body"}'),
+    );
+    expect((sanitized as FormatException).source, isNull);
+    expect(sanitized.toString(), isNot(contains('secret')));
+    expect(sanitized.toString(), contains('unexpected token'));
+
+    final wrapped = sanitizeBackgroundErrorForReporting(
+      const InfoCacheWriteException(
+        FormatException('unexpected token', '{"secret":"body"}'),
+      ),
+    );
+    expect(wrapped, isA<InfoCacheWriteException>());
+    final wrappedCause = (wrapped as InfoCacheWriteException).cause;
+    expect(wrappedCause.toString(), isNot(contains('secret')));
+    expect(wrappedCause.toString(), contains('unexpected token'));
+
+    var allowed = true;
+    final recorded = <(String, Object)>[];
+    final reporter = createConsentCheckedBackgroundErrorReporter(
+      isTelemetryAllowed: () async => allowed,
+      recordError: (stage, error, stack) async {
+        recorded.add((stage, error));
+      },
+    );
+
+    allowed = false;
+    await reporter('meal', const FormatException('raw'), StackTrace.current);
+    expect(recorded, isEmpty);
+
+    allowed = true;
+    await reporter(
+      'meal',
+      const FormatException('raw', '{"secret":"body"}'),
+      StackTrace.current,
+    );
+    expect(recorded, hasLength(1));
+    expect(recorded.single.$1, 'meal');
+    expect(recorded.single.$2.toString(), isNot(contains('secret')));
+    expect(recorded.single.$2.toString(), contains('raw'));
   });
 
   test('권한 복구 실행 전에 알림을 끄면 저장된 설정을 존중해 예약만 취소한다', () async {
@@ -67,6 +151,7 @@ void main() {
             Future<void> Function() info,
             Future<void> Function() widget,
             bool expected,
+            String failureStage,
           })
         >[
           (
@@ -74,12 +159,14 @@ void main() {
             info: () async {},
             widget: () async {},
             expected: false,
+            failureStage: 'meal',
           ),
           (
             meal: () async {},
             info: () async => throw Exception('info unavailable'),
             widget: () async {},
             expected: true,
+            failureStage: 'info',
           ),
           (
             meal: () async {},
@@ -87,24 +174,29 @@ void main() {
                 throw InfoCacheWriteException(Exception('disk full')),
             widget: () async {},
             expected: false,
+            failureStage: 'info',
           ),
           (
             meal: () async {},
             info: () async {},
             widget: () async => throw Exception('widget unavailable'),
             expected: false,
+            failureStage: 'widget',
           ),
         ];
 
     for (final scenario in cases) {
+      final reports = <String>[];
       expect(
         await refreshBackgroundMealAndInfoCaches(
           refreshMealCache: scenario.meal,
           refreshInfoCache: scenario.info,
           refreshWidget: scenario.widget,
+          reportError: (stage, error, stack) async => reports.add(stage),
         ),
         scenario.expected,
       );
+      expect(reports, [scenario.failureStage]);
     }
   });
 

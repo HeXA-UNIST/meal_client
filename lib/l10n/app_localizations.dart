@@ -683,11 +683,53 @@ abstract class AppLocalizations {
   /// **'알림 받을 요일'**
   String get notificationDaysLabel;
 
+  /// No description provided for @privacy.
+  ///
+  /// In ko, this message translates to:
+  /// **'개인정보'**
+  String get privacy;
+
+  /// No description provided for @telemetrySettingTitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'사용 통계 및 오류 보고서 보내기'**
+  String get telemetrySettingTitle;
+
+  /// No description provided for @telemetrySettingSubtitle.
+  ///
+  /// In ko, this message translates to:
+  /// **'밥먹어U 개선을 위해 익명으로 사용 정보를 수집합니다.'**
+  String get telemetrySettingSubtitle;
+
+  /// No description provided for @telemetryDisabledNotice.
+  ///
+  /// In ko, this message translates to:
+  /// **'정보 수집을 중단하고 저장된 데이터를 삭제했습니다.'**
+  String get telemetryDisabledNotice;
+
+  /// No description provided for @telemetryUpdateFailed.
+  ///
+  /// In ko, this message translates to:
+  /// **'개인정보 설정을 적용하지 못했습니다. 다시 시도해 주세요.'**
+  String get telemetryUpdateFailed;
+
   /// No description provided for @about.
   ///
   /// In ko, this message translates to:
   /// **'앱 정보'**
   String get about;
+
+  /// No description provided for @privacyAndTerms.
+  ///
+  /// In ko, this message translates to:
+  /// **'개인정보 및 약관'**
+  String get privacyAndTerms;
+
+  /// No description provided for @legalAndLicenses.
+  ///
+  /// In ko, this message translates to:
+  /// **'약관 및 라이선스'**
+  String get legalAndLicenses;
 
   /// No description provided for @termsOfService.
   ///

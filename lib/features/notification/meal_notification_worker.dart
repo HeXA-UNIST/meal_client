@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'package:meal_client/core/constants.dart';
+import 'package:meal_client/core/telemetry/telemetry.dart';
 import 'package:meal_client/features/info/info_refresh_service.dart';
 import 'package:meal_client/features/meal/meal_background_refresh.dart';
 import 'package:meal_client/features/meal/meal_cache.dart';
@@ -40,7 +41,8 @@ void callbackDispatcher() {
     DartPluginRegistrant.ensureInitialized();
 
     if (taskName == notificationPermissionRecoveryTaskName) {
-      return recoverBackgroundMealNotifications();
+      final reportError = await _createDefaultBackgroundErrorReporter();
+      return recoverBackgroundMealNotifications(reportError: reportError);
     }
     if (taskName == mealRefreshTaskName ||
         taskName == Workmanager.iOSBackgroundTask) {
@@ -48,21 +50,41 @@ void callbackDispatcher() {
       // 예약은 유지하되 KST 00~07시에는 주기 갱신을 성공 처리해 재시도를 피한다.
       // 권한 복구와 이미 예약된 알림·위젯의 시간 경계 갱신에는 적용하지 않는다.
       if (MealTimeConfig.toKst(DateTime.now()).hour < 7) return true;
-      return refreshBackgroundMealAndInfoCaches();
+      final reportError = await _createDefaultBackgroundErrorReporter();
+      return refreshBackgroundMealAndInfoCaches(reportError: reportError);
     }
 
     return true;
   });
 }
 
+/// JSON 파싱 예외의 `source`에 응답 원문 조각이 포함될 수 있어
+/// `source`/`offset`만 제거하고 실제 파싱·스키마 오류 메시지는 보존한다.
+@visibleForTesting
+Object sanitizeBackgroundErrorForReporting(Object error) {
+  if (error is InfoCacheWriteException && error.cause is FormatException) {
+    return InfoCacheWriteException(sanitizeErrorForCrashReporting(error.cause));
+  }
+  return sanitizeErrorForCrashReporting(error);
+}
+
+Future<BackgroundErrorReporter?> _createDefaultBackgroundErrorReporter() =>
+    createBackgroundCrashlyticsReporter(
+      isSupportedPlatform:
+          mealNotificationPlatform != MealNotificationPlatform.unsupported,
+      sanitizeError: sanitizeBackgroundErrorForReporting,
+    );
+
 /// 권한 재허용 시 네트워크 요청 없이 저장된 설정과 식단으로 예약을 복구한다.
 Future<bool> recoverBackgroundMealNotifications({
   BackgroundNotificationReconcile? reconcileNotifications,
+  BackgroundErrorReporter? reportError,
 }) async {
   final failure = await _captureBackgroundRefreshFailure(
     'notification permission recovery',
     reconcileNotifications ??
         () => _reconcileNotificationsFromCache(forceReschedule: true),
+    reportError,
   );
   if (failure == null) return true;
   _logBackgroundRefreshFailure(
@@ -78,6 +100,7 @@ Future<bool> refreshBackgroundMealAndInfoCaches({
   BackgroundCacheRefresh? refreshWidget,
   BackgroundNotificationReconcile? reconcileNotifications,
   MealNotificationPlatform? platform,
+  BackgroundErrorReporter? reportError,
 }) async {
   final mealRefresh =
       refreshMealCache ??
@@ -92,8 +115,8 @@ Future<bool> refreshBackgroundMealAndInfoCaches({
       };
 
   final failures = await Future.wait([
-    _captureBackgroundRefreshFailure('meal', mealRefresh),
-    _captureBackgroundRefreshFailure('info', infoRefresh),
+    _captureBackgroundRefreshFailure('meal', mealRefresh, reportError),
+    _captureBackgroundRefreshFailure('info', infoRefresh, reportError),
   ]);
 
   final mealFailure = failures[0];
@@ -124,6 +147,7 @@ Future<bool> refreshBackgroundMealAndInfoCaches({
   final widgetFailure = await _captureBackgroundRefreshFailure(
     'widget',
     refreshWidget ?? () => refreshWidgets(throwOnFailure: true),
+    reportError,
   );
   if (widgetFailure != null) {
     _logBackgroundRefreshFailure(
@@ -139,6 +163,7 @@ Future<bool> refreshBackgroundMealAndInfoCaches({
       ? await _captureBackgroundRefreshFailure(
           'notification',
           reconcileNotifications ?? _reconcileNotificationsFromCache,
+          reportError,
         )
       : null;
 
@@ -236,12 +261,21 @@ String _notificationSettingsFingerprint(NotificationSettings settings) {
 
 Future<_BackgroundRefreshFailure?> _captureBackgroundRefreshFailure(
   String label,
-  BackgroundCacheRefresh refresh,
-) async {
+  BackgroundCacheRefresh refresh, [
+  BackgroundErrorReporter? reportError,
+]) async {
   try {
     await refresh();
     return null;
   } catch (e, stackTrace) {
+    try {
+      // 병렬 갱신의 다른 실패나 조기 반환 때문에 보고가 누락되지 않게 한다.
+      await reportError?.call(label, e, stackTrace);
+    } catch (reportingError, reportingStack) {
+      // 보고 실패로 원래 작업의 성공 여부나 재시도 판단을 바꾸지 않는다.
+      debugPrint('[BapU] background error reporting failed: $reportingError');
+      debugPrintStack(stackTrace: reportingStack);
+    }
     return _BackgroundRefreshFailure(label, e, stackTrace);
   }
 }

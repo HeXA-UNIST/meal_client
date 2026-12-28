@@ -1,8 +1,15 @@
+import 'dart:async' show unawaited;
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'firebase_options.dart';
+
 import 'package:meal_client/core/native_startup.dart';
+import 'package:meal_client/core/telemetry/telemetry.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
 import 'package:meal_client/features/home/home_page.dart';
 import 'package:meal_client/features/settings/bapu_settings.dart';
@@ -65,20 +72,34 @@ final _darkTheme = _buildTheme(Brightness.dark);
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  final telemetryEnabled = loadTelemetryEnabled(prefs);
+
+  await initializeMobileFirebaseAndCrashlytics(
+    isWeb: kIsWeb,
+    isReleaseMode: kReleaseMode,
+    telemetryEnabled: telemetryEnabled,
+    initializeApp: () =>
+        Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform),
+    hasInitializedApp: () => Firebase.apps.isNotEmpty,
+  );
+
   final locale = await initializeAppLocale(prefs, allowFallback: true);
   await initializeNativeServices(l10n: lookupAppLocalizations(locale));
 
+  final settings = BapuSettings(prefs, initialLocale: locale);
+  // 앱 시작 시 native pending 요청을 현재 설정에 맞춘다.
+  settings.rescheduleMealNotifications();
+  if (!kIsWeb) {
+    unawaited(settings.syncTelemetryUserProperties());
+  }
+
   runApp(
     ChangeNotifierProvider<BapuSettings>(
-      create: (_) {
-        final settings = BapuSettings(prefs, initialLocale: locale);
-        // 앱 시작 시 native pending 요청을 현재 설정에 맞춘다.
-        settings.rescheduleMealNotifications();
-        return settings;
-      },
+      create: (_) => settings,
       child: const BapUApp(),
     ),
   );
+  unawaited(settings.startWebTelemetryOnLaunch());
 }
 
 class BapUApp extends StatelessWidget {

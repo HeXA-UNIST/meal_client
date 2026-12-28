@@ -20,9 +20,47 @@ jobs:
   build:
     runs-on: xcode-27
     timeout-minutes: 60
+    env:
+      # SPM 의존성 해석 시 광고 식별자 없는 Analytics를 선택한다.
+      FIREBASE_ANALYTICS_WITHOUT_ADID: 'true'
     steps:
       - name: Clone repository (${{ github.ref_name }} branch)
         uses: actions/checkout@v7
+
+      - name: Ensure Xcode >= 27.3
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcode_ver_output=$(xcodebuild -version)
+          echo "기본 Xcode: $(xcode-select -p)"
+          echo "$xcode_ver_output"
+          needs_switch=$(python3 - "$xcode_ver_output" <<'PY'
+          import re, sys
+          match = re.search(r"^Xcode\s+(\d+)\.(\d+)", sys.argv[1], re.MULTILINE)
+          ver = (int(match.group(1)), int(match.group(2))) if match else (0, 0)
+          print("true" if ver < (27, 3) else "false")
+          PY
+          )
+          if [ "$needs_switch" = "true" ]; then
+            target=""
+            for candidate in \
+              /Applications/Xcode_27.3.app \
+              /Applications/Xcode_27.3.0.app \
+              /Applications/Xcode_27.3_Release_Candidate.app; do
+              if [ -d "$candidate/Contents/Developer" ]; then
+                target="$candidate/Contents/Developer"
+                break
+              fi
+            done
+            if [ -z "$target" ]; then
+              echo "오류: Xcode 27.3 경로를 찾을 수 없습니다." >&2
+              ls -ld /Applications/Xcode*.app >&2 || true
+              exit 1
+            fi
+            sudo xcode-select -s "$target"
+            echo "Xcode 전환 완료: $(xcode-select -p)"
+            xcodebuild -version
+          fi
 
       - name: Resolve Flutter version
         id: flutter-version
@@ -43,6 +81,7 @@ jobs:
         with:
           channel: stable
           flutter-version: ${{ steps.flutter-version.outputs.version }}
+          cache: true
 
       - run: flutter --version
         shell: bash
@@ -56,6 +95,35 @@ jobs:
         if: inputs.ci
         run: flutter build ios --simulator --debug --no-codesign
         shell: bash
+
+      - name: Verify iOS debug Firebase plist and resources
+        if: inputs.ci
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_dir="build/ios/iphonesimulator/Runner.app"
+          test -f "$app_dir/Info.plist"
+          test -f "$app_dir/PrivacyInfo.xcprivacy"
+          test -f "$app_dir/en.lproj/InfoPlist.strings"
+          test -f "$app_dir/ko.lproj/InfoPlist.strings"
+          python3 - "$app_dir/Info.plist" "$app_dir/PrivacyInfo.xcprivacy" <<'PY'
+          import plistlib, sys
+          d = plistlib.load(open(sys.argv[1], "rb"))
+          for k, expected in (
+              ("FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED", True),
+              ("FirebaseCrashlyticsCollectionEnabled", False),
+          ):
+              v = d.get(k)
+              assert type(v) is bool and v is expected, f"{k}: expected {expected}, got {v!r}"
+          p = plistlib.load(open(sys.argv[2], "rb"))
+          reasons = [
+              r
+              for item in p.get("NSPrivacyAccessedAPITypes", [])
+              if item.get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"
+              for r in item.get("NSPrivacyAccessedAPITypeReasons", [])
+          ]
+          assert "1C8F.1" in reasons, f"PrivacyInfo.xcprivacy missing 1C8F.1: {reasons!r}"
+          PY
 
       - name: iOS unit tests
         if: inputs.ci
@@ -85,8 +153,13 @@ jobs:
           print(max(candidates)[1])
           PY
           )
-          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner \
+          # 실제 단위 테스트 23개는 BapUWidgetTests에 모여 있고 RunnerTests는 빈 템플릿뿐이다.
+          # 전용 스킴·병렬 비활성화·Flutter SPM 캐시 재사용·-quiet로 불필요한 재빌드·시뮬레이터 클론·로그 폭증을 줄인다.
+          xcodebuild test -workspace ios/Runner.xcworkspace -scheme BapUWidgetTests \
             -destination "platform=iOS Simulator,id=$simulator" \
+            -clonedSourcePackagesDirPath build/ios/SourcePackages \
+            -parallel-testing-enabled NO \
+            -quiet \
             -resultBundlePath "$RUNNER_TEMP/BapU-PR-tests-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.xcresult" \
             CODE_SIGNING_ALLOWED=NO
 
@@ -164,6 +237,11 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:com.wjddnwls7879.unistbab string $APP_PROFILE_UUID" "$RUNNER_TEMP/ExportOptions.plist"
           /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:com.wjddnwls7879.unistbab.widget string $WIDGET_PROFILE_UUID" "$RUNNER_TEMP/ExportOptions.plist"
 
+      - name: Install FlutterFire CLI
+        if: ${{ !inputs.ci }}
+        run: dart pub global activate flutterfire_cli 1.5.0
+        shell: bash
+
       - name: Build
         if: ${{ !inputs.ci }}
         env:
@@ -173,6 +251,50 @@ jobs:
           mv build/ios/ipa/meal_client.ipa "build/ios/ipa/meal_client-$APP_VERSION.ipa"
         shell: bash
         working-directory: .
+
+      - name: Verify iOS release Analytics ADID exclusion and Firebase plist
+        if: ${{ !inputs.ci }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_dir="build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app"
+          test -f "$app_dir/Runner"
+          for bin in "$app_dir/Runner" "$app_dir"/*.dylib; do
+            [ -f "$bin" ] || continue
+            if file "$bin" | grep -F 'Mach-O' >/dev/null && otool -L "$bin" | grep -F 'AdSupport' >/dev/null; then
+              echo "오류: $bin에 AdSupport 프레임워크가 링크되어 있습니다." >&2
+              exit 1
+            fi
+          done
+          if [ -d "$app_dir/Frameworks" ]; then
+            while IFS= read -r -d '' bin; do
+              if file "$bin" | grep -F 'Mach-O' >/dev/null && otool -L "$bin" | grep -F 'AdSupport' >/dev/null; then
+                echo "오류: $bin에 AdSupport 프레임워크가 링크되어 있습니다." >&2
+                exit 1
+              fi
+            done < <(find "$app_dir/Frameworks" -type f -print0)
+          fi
+          test -f "$app_dir/PrivacyInfo.xcprivacy"
+          test -f "$app_dir/en.lproj/InfoPlist.strings"
+          test -f "$app_dir/ko.lproj/InfoPlist.strings"
+          python3 - "$app_dir/Info.plist" "$app_dir/PrivacyInfo.xcprivacy" <<'PY'
+          import plistlib, sys
+          d = plistlib.load(open(sys.argv[1], "rb"))
+          for k, expected in (
+              ("FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED", False),
+              ("FirebaseCrashlyticsCollectionEnabled", True),
+          ):
+              v = d.get(k)
+              assert type(v) is bool and v is expected, f"{k}: expected {expected}, got {v!r}"
+          p = plistlib.load(open(sys.argv[2], "rb"))
+          reasons = [
+              r
+              for item in p.get("NSPrivacyAccessedAPITypes", [])
+              if item.get("NSPrivacyAccessedAPIType") == "NSPrivacyAccessedAPICategoryUserDefaults"
+              for r in item.get("NSPrivacyAccessedAPITypeReasons", [])
+          ]
+          assert "1C8F.1" in reasons, f"PrivacyInfo.xcprivacy missing 1C8F.1: {reasons!r}"
+          PY
 
       - name: Upload IPA
         if: ${{ !inputs.ci }}

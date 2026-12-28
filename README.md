@@ -48,6 +48,16 @@ flutter pub get
 flutter run
 ```
 
+iOS에서 광고 식별자를 제거한 Firebase Analytics와 Release dSYM 업로드를 사용하려면 로컬 빌드 전에 다음을 설정하세요.
+
+```bash
+export FIREBASE_ANALYTICS_WITHOUT_ADID=true
+dart pub global activate flutterfire_cli 1.5.0
+export PATH="$PATH:$HOME/.pub-cache/bin"
+```
+
+Firebase Analytics·Crashlytics는 Release 빌드에서만 수집하며, 설정의 `개인정보 및 약관`에서 끌 수 있습니다.
+
 ### Test
 
 Flutter 코드를 분석하고 테스트하려면 다음 명령을 실행하세요.

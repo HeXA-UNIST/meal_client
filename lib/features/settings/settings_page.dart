@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:meal_client/core/telemetry/analytics.dart';
 import 'package:meal_client/core/constants.dart';
 import 'package:meal_client/features/home/snowfall.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
@@ -25,6 +26,18 @@ const _settingsSectionDividerHeight = 20.0;
 const _settingsPageTopPadding = 8.0;
 const _settingsPageBottomPadding = 16.0;
 
+ListTileThemeData _settingsListTileThemeData(ThemeData theme) =>
+    ListTileThemeData(
+      minTileHeight: _settingsRowHeight,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: _settingsHorizontalPadding,
+      ),
+      titleTextStyle: theme.textTheme.bodyLarge,
+      subtitleTextStyle: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
@@ -35,16 +48,7 @@ class SettingsPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settings)),
       body: ListTileTheme(
-        data: ListTileThemeData(
-          minTileHeight: _settingsRowHeight,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: _settingsHorizontalPadding,
-          ),
-          titleTextStyle: theme.textTheme.bodyLarge,
-          subtitleTextStyle: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
+        data: _settingsListTileThemeData(theme),
         child: ListView(
           padding: const EdgeInsets.only(top: _settingsPageTopPadding),
           children: [
@@ -68,6 +72,33 @@ class SettingsPage extends StatelessWidget {
               _SnowfallTile(),
             const _SectionDivider(),
             _SectionHeader(l10n.about),
+            _AppInfoTile(),
+            const SizedBox(height: _settingsPageBottomPadding),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AppInfoPage extends StatelessWidget {
+  const AppInfoPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.privacyAndTerms)),
+      body: ListTileTheme(
+        data: _settingsListTileThemeData(theme),
+        child: ListView(
+          padding: const EdgeInsets.only(top: _settingsPageTopPadding),
+          children: [
+            _SectionHeader(l10n.privacy),
+            _TelemetryTile(),
+            const _SectionDivider(),
+            _SectionHeader(l10n.legalAndLicenses),
             _ExternalLinkTile(
               title: l10n.termsOfService,
               uri: _termsOfServiceUri,
@@ -80,6 +111,21 @@ class SettingsPage extends StatelessWidget {
             const SizedBox(height: _settingsPageBottomPadding),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _AppInfoTile extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return ListTile(
+      title: Text(l10n.privacyAndTerms),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const AppInfoPage()),
       ),
     );
   }
@@ -153,10 +199,16 @@ class _MealNotificationTile extends StatelessWidget {
       title: Text(l10n.notificationSettings),
 
       trailing: const Icon(Icons.chevron_right),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const MealNotificationPage()),
-      ),
+      onTap: () {
+        logUiClick(
+          UiClickTarget.notificationSettings,
+          screen: AnalyticsScreen.settings,
+        );
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const MealNotificationPage()),
+        );
+      },
     );
   }
 }
@@ -283,6 +335,65 @@ class _SnowfallTile extends StatelessWidget {
       value: enabled,
       onChanged: context.read<BapuSettings>().setSnowfallEnabled,
       activeTrackColor: Theme.of(context).colorScheme.primary,
+    );
+  }
+}
+
+/// 한국어 문장이 어절 중간에서 끊기지 않도록 비공백 문자 사이에 줄바꿈 방지 문자(WJ)를 넣는다.
+String _keepKoreanWordBreak(String text) =>
+    text.replaceAllMapped(RegExp(r'(\S)(?=\S)'), (m) => '${m[1]}\u2060');
+
+class _TelemetryTile extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final subtitle = l10n.telemetrySettingSubtitle;
+    final isKorean = Localizations.localeOf(context).languageCode == 'ko';
+    final enabled = context.select<BapuSettings, bool>(
+      (settings) => settings.telemetryEnabled,
+    );
+    final isUpdating = context.select<BapuSettings, bool>(
+      (settings) => settings.isTelemetryUpdating,
+    );
+    final switchTile = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
+        ? SwitchListTile.adaptive
+        : SwitchListTile.new;
+
+    void showResultSnackBar(bool applied, {required bool nextEnabled}) {
+      if (!context.mounted) return;
+      final currentL10n = AppLocalizations.of(context)!;
+      final messenger = ScaffoldMessenger.of(context);
+      if (!applied) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(currentL10n.telemetryUpdateFailed)),
+          );
+      } else if (!nextEnabled) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(currentL10n.telemetryDisabledNotice)),
+          );
+      }
+    }
+
+    return switchTile(
+      title: Text(l10n.telemetrySettingTitle),
+      subtitle: Text(
+        isKorean ? _keepKoreanWordBreak(subtitle) : subtitle,
+        semanticsLabel: subtitle,
+      ),
+      value: enabled,
+      activeTrackColor: Theme.of(context).colorScheme.primary,
+      onChanged: isUpdating
+          ? null
+          : (value) async {
+              final applied = await context
+                  .read<BapuSettings>()
+                  .setTelemetryEnabled(value);
+              showResultSnackBar(applied, nextEnabled: value);
+            },
     );
   }
 }
