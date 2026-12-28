@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, defaultTargetPlatform, visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -172,6 +172,15 @@ typedef _MetadataWidthKey = (
 final _metadataNaturalWidthCache = <_MetadataWidthKey, double>{};
 const _maxMetadataWidthCacheEntries = 16;
 bool _metadataWidthCacheFontListenerRegistered = false;
+
+@visibleForTesting
+int get mealCardMetadataWidthCacheLengthForTest =>
+    _metadataNaturalWidthCache.length;
+
+@visibleForTesting
+void clearMealCardMetadataWidthCacheForTest() {
+  _metadataNaturalWidthCache.clear();
+}
 
 void _clearMetadataNaturalWidthCache() {
   _metadataNaturalWidthCache.clear();
