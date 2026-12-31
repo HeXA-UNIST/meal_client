@@ -79,6 +79,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get copyMenu => '메뉴 복사하기';
 
   @override
+  String get shareMenu => '메뉴 공유하기';
+
+  @override
   String get mealCopied => '식단을 복사했어요.';
 
   @override

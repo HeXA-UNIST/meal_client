@@ -233,6 +233,12 @@ abstract class AppLocalizations {
   /// **'메뉴 복사하기'**
   String get copyMenu;
 
+  /// No description provided for @shareMenu.
+  ///
+  /// In ko, this message translates to:
+  /// **'메뉴 공유하기'**
+  String get shareMenu;
+
   /// No description provided for @mealCopied.
   ///
   /// In ko, this message translates to:

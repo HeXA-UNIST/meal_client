@@ -79,6 +79,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyMenu => 'Copy menu';
 
   @override
+  String get shareMenu => 'Share menu';
+
+  @override
   String get mealCopied => 'Meal copied';
 
   @override

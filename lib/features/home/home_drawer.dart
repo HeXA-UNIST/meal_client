@@ -125,6 +125,7 @@ class _HomeDialogTitle extends StatelessWidget {
         SvgPicture.asset(
           'assets/imgs/bapu_logo.svg',
           height: 24,
+          excludeFromSemantics: true,
           colorFilter: ColorFilter.mode(
             theme.colorScheme.primaryContainer,
             BlendMode.srcIn,
@@ -422,7 +423,11 @@ class _HomePageDrawerState extends State<HomePageDrawer> {
             height: 130,
             alignment: Alignment.bottomLeft,
             margin: EdgeInsets.only(bottom: 50, left: 40),
-            child: SvgPicture.asset('assets/imgs/bapu_logo.svg', height: 36),
+            child: SvgPicture.asset(
+              'assets/imgs/bapu_logo.svg',
+              height: 36,
+              excludeFromSemantics: true,
+            ),
           ),
           _DrawerItem(
             icon: Icons.settings_outlined,

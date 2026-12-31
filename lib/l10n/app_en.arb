@@ -23,6 +23,7 @@
   "dinner": "Dinner",
   "cannotLoadMeal": "Cannot load meal information.",
   "copyMenu": "Copy menu",
+  "shareMenu": "Share menu",
   "mealCopied": "Meal copied",
   "mealCopyFailed": "Couldn’t copy the meal.",
   "noMeal": "There is no meal information.",

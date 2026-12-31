@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, visibleForTesting;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -562,6 +563,9 @@ class _LongPressSplashState extends State<_LongPressSplash> {
       // 통과하지 못해 롱프레스 자체가 인식되지 않는다. InkWell도 내부적으로
       // opaque를 사용하므로 카드 전체 영역에서 반응하도록 맞춘다.
       behavior: HitTestBehavior.opaque,
+      // 스크린 리더 공유는 카드 헤더의 CustomSemanticsAction으로만 노출해
+      // 중복 longPress 액션 생성과 상위 explicitChildNodes 전파 차단을 막는다.
+      excludeFromSemantics: true,
       onLongPressStart: onLongPress == null ? null : _handleLongPressStart,
       child: widget.child,
     );
@@ -806,71 +810,107 @@ class MealCard extends StatelessWidget {
       );
     }
 
-    final cardContent = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ColoredBox 대신 Ink를 사용: ColoredBox는 일반 자식으로 그려져
-        // Material의 잉크 스플래시보다 항상 위에 칠해지므로 타이틀 바
-        // 영역에서 롱프레스 효과가 가려진다. Ink는 배경을 Material의
-        // 잉크 피처로 등록해 스플래시와 같은 레이어에서 그려지게 한다.
-        // 참고: 웹처럼 onLongPress == null이라 스플래시가 없는 경로는
-        // ColoredBox로 분기하면 InkDecoration 등록·변환 비용을 줄일 수 있다.
-        Ink(
-          color: primaryHsl
-              .withSaturation(0.5)
-              .withLightness(isLight ? 0.94 : 0.06)
-              .toColor(),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-            child: Center(
-              child: Text(
-                title,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleSmall!.copyWith(
-                  // #006B42 = oklch(0.465091 0.107810 158.53).
-                  // sRGB 최대 채도에 가깝고 #E8F7F2에서 APCA Lc 75.26이다.
-                  color: isLight
-                      ? const Color(0xFF006B42)
-                      : primaryHsl
-                            .withSaturation(0.8)
-                            .withLightness(0.7)
-                            .toColor(),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-        ),
-        ...menuWidgets,
-        const SizedBox(height: 8),
-        Flexible(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: _metadataHorizontalPadding,
-                vertical: 4,
-              ),
-              // 일반 식단 화면에서는 상위 Table이 모든 카드에 같은 배율을
-              // 제공하므로 LayoutBuilder 없이 바로 배치해 Table의 2패스
-              // intrinsicHeight 레이아웃 중 중복 빌드를 피한다.
-              // 단독으로 사용할 때만 현재 카드의 가용 폭으로 계산한다.
-              child: scopedScale != null
-                  ? buildMetadataRow(scopedScale)
-                  : LayoutBuilder(
-                      builder: (context, constraints) => buildMetadataRow(
-                        _calculateMetadataScale(
-                          context,
-                          availableWidth: constraints.maxWidth,
+    final shareOnLongPress = copyText == null ? onLongPress : null;
+    // Card.filled의 컨테이너 경계는 유지해 2열 Table에서 좌우 카드가
+    // 행 단위로 지그재그 탐색되지 않게 하고, explicitChildNodes로 일반 메뉴·
+    // 섹션 제목·하단 칼로리가 부모 Card에 병합돼 헤더보다 먼저 읽히지 않게 한다.
+    final cardContent = Semantics(
+      explicitChildNodes: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ColoredBox 대신 Ink를 사용: ColoredBox는 일반 자식으로 그려져
+          // Material의 잉크 스플래시보다 항상 위에 칠해지므로 타이틀 바
+          // 영역에서 롱프레스 효과가 가려진다. Ink는 배경을 Material의
+          // 잉크 피처로 등록해 스플래시와 같은 레이어에서 그려지게 한다.
+          // 참고: 웹처럼 onLongPress == null이라 스플래시가 없는 경로는
+          // ColoredBox로 분기하면 InkDecoration 등록·변환 비용을 줄일 수 있다.
+          Builder(
+            builder: (headerContext) {
+              // 헤더 바 전체를 탐색·공유 기준 영역으로 삼고, 카드 전체를 병합하지
+              // 않아 개별 메뉴와 알레르기 툴팁 탐색을 유지한 채 공유 액션을 노출한다.
+              return Semantics(
+                container: true,
+                header: true,
+                customSemanticsActions: shareOnLongPress == null
+                    ? null
+                    : {
+                        CustomSemanticsAction(label: l10n.shareMenu): () {
+                          if (!headerContext.mounted) return;
+                          final renderObject = headerContext.findRenderObject();
+                          if (renderObject is RenderBox &&
+                              renderObject.attached &&
+                              renderObject.hasSize) {
+                            shareOnLongPress(
+                              renderObject.localToGlobal(Offset.zero) &
+                                  renderObject.size,
+                            );
+                          }
+                        },
+                      },
+                child: Ink(
+                  color: primaryHsl
+                      .withSaturation(0.5)
+                      .withLightness(isLight ? 0.94 : 0.06)
+                      .toColor(),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 16,
+                    ),
+                    child: Center(
+                      child: Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleSmall!.copyWith(
+                          // #006B42 = oklch(0.465091 0.107810 158.53).
+                          // sRGB 최대 채도에 가깝고 #E8F7F2에서 APCA Lc 75.26이다.
+                          color: isLight
+                              ? const Color(0xFF006B42)
+                              : primaryHsl
+                                    .withSaturation(0.8)
+                                    .withLightness(0.7)
+                                    .toColor(),
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
+                  ),
+                ),
+              );
+            },
+          ),
+          ...menuWidgets,
+          const SizedBox(height: 8),
+          Flexible(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: _metadataHorizontalPadding,
+                  vertical: 4,
+                ),
+                // 일반 식단 화면에서는 상위 Table이 모든 카드에 같은 배율을
+                // 제공하므로 LayoutBuilder 없이 바로 배치해 Table의 2패스
+                // intrinsicHeight 레이아웃 중 중복 빌드를 피한다.
+                // 단독으로 사용할 때만 현재 카드의 가용 폭으로 계산한다.
+                child: scopedScale != null
+                    ? buildMetadataRow(scopedScale)
+                    : LayoutBuilder(
+                        builder: (context, constraints) => buildMetadataRow(
+                          _calculateMetadataScale(
+                            context,
+                            availableWidth: constraints.maxWidth,
+                          ),
+                        ),
+                      ),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-      ],
+          const SizedBox(height: 8),
+        ],
+      ),
     );
 
     return Card.filled(
@@ -888,8 +928,8 @@ class MealCard extends StatelessWidget {
           getText: getText,
           child: cardContent,
         ),
-        null when onLongPress != null => _LongPressSplash(
-          onLongPress: onLongPress,
+        null when shareOnLongPress != null => _LongPressSplash(
+          onLongPress: shareOnLongPress,
           child: cardContent,
         ),
         _ => cardContent,

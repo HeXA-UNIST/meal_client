@@ -800,5 +800,156 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
     });
+
+    testWidgets('카드 헤더의 커스텀 시맨틱 액션이 메뉴·알레르기 시맨틱과 충돌 없이 공유를 호출한다', (
+      tester,
+    ) async {
+      final l10n = lookupAppLocalizations(const Locale('ko'));
+      final shareAction = CustomSemanticsAction(label: l10n.shareMenu);
+      final shareActionId = CustomSemanticsAction.getIdentifier(shareAction);
+      final dishWarning = l10n.allergenWarningLabel(l10n.allergenEgg);
+      const realisticMeal = Meal(
+        sections: [
+          MealSection(
+            type: MealSectionType.regular,
+            menu: [
+              MealMenuItem(ko: '쌀밥', allergens: {}),
+              MealMenuItem(ko: '황태해장국', allergens: {1}),
+              MealMenuItem(ko: '배추김치', allergens: {}),
+            ],
+            kcal: 700,
+          ),
+        ],
+      );
+      List<String> collectLabelsInOrder(SemanticsNode node) {
+        final labels = <String>[];
+        node.visitChildren((child) {
+          final label = child.getSemanticsData().label;
+          if (label.isNotEmpty) {
+            labels.add(label);
+          } else {
+            labels.addAll(collectLabelsInOrder(child));
+          }
+          return true;
+        });
+        return labels;
+      }
+
+      final semantics = tester.ensureSemantics();
+      try {
+        final origins = <Rect>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('ko'),
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 240,
+                  child: MealCard(
+                    title: '기숙사 식당',
+                    meal: realisticMeal,
+                    selectedAllergens: const {1},
+                    operatingTimeLabel: '08:00 - 09:20',
+                    isOperating: true,
+                    onLongPress: origins.add,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final cardNode = tester.getSemantics(find.byType(Card));
+        final cardData = cardNode.getSemanticsData();
+        expect(cardData.label, isEmpty);
+        expect(cardData.hasAction(SemanticsAction.longPress), isFalse);
+        expect(collectLabelsInOrder(cardNode), [
+          '기숙사 식당',
+          '쌀밥',
+          '황태해장국, $dishWarning',
+          '배추김치',
+          '08:00 - 09:20, ${l10n.cafeteriaOperating}',
+          '700 kcal',
+        ]);
+
+        final headerNode = tester.getSemantics(find.text('기숙사 식당'));
+        final headerData = headerNode.getSemanticsData();
+        expect(headerData.flagsCollection.isHeader, isTrue);
+        expect(headerData.customSemanticsActionIds, contains(shareActionId));
+        expect(find.bySemanticsLabel('황태해장국, $dishWarning'), findsOneWidget);
+
+        tester
+            .renderObject(find.text('기숙사 식당'))
+            .owner!
+            .semanticsOwner!
+            .performAction(
+              headerNode.id,
+              SemanticsAction.customAction,
+              shareActionId,
+            );
+        await tester.pump();
+        expect(origins, hasLength(1));
+        expect(
+          origins.single.width,
+          closeTo(tester.getSize(find.byType(Ink)).width, 0.01),
+        );
+
+        // onLongPress가 없으면 공유 커스텀 액션을 노출하지 않는다.
+        await pumpAllergyCard(
+          tester,
+          selectedAllergens: const {1},
+          meal: realisticMeal,
+        );
+        expect(
+          tester
+              .getSemantics(find.text('기숙사 식당'))
+              .getSemanticsData()
+              .customSemanticsActionIds,
+          isNot(contains(shareActionId)),
+        );
+
+        // copyText가 있는 경로(웹)에서는 onLongPress가 있어도 공유 커스텀 액션을 노출하지 않는다.
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: const Locale('ko'),
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 240,
+                  child: MealCard(
+                    title: '기숙사 식당',
+                    meal: realisticMeal,
+                    selectedAllergens: const {1},
+                    onLongPress: origins.add,
+                    copyText: () => '공유 테스트',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(
+          tester
+              .getSemantics(find.text('기숙사 식당'))
+              .getSemanticsData()
+              .customSemanticsActionIds,
+          isNot(contains(shareActionId)),
+        );
+      } finally {
+        semantics.dispose();
+      }
+    });
   });
 }
