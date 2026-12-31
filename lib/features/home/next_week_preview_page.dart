@@ -78,6 +78,7 @@ Future<void> openNextWeekPreview({
   required BuildContext context,
   required Future<String?> nextWeekStartFuture,
   required Future<AppInfo> appInfo,
+  DatedWeekMealLoader? loadDatedWeek,
 }) async {
   final route = ModalRoute.of(context);
   final String? nextWeekStart;
@@ -103,8 +104,11 @@ Future<void> openNextWeekPreview({
   }
   await Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) =>
-          NextWeekPreviewPage(nextWeekStart: nextWeekStart!, appInfo: appInfo),
+      builder: (_) => NextWeekPreviewPage(
+        nextWeekStart: nextWeekStart!,
+        appInfo: appInfo,
+        loadDatedWeek: loadDatedWeek,
+      ),
     ),
   );
 }

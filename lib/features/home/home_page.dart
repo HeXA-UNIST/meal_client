@@ -30,6 +30,7 @@ class HomePage extends StatefulWidget {
     this.loadCachedMeal,
     this.refreshMeal,
     this.refreshHomeWidgets,
+    this.loadDatedWeek,
   });
 
   /// 위젯 테스트에서 KST 주 경계를 재현하기 위한 시계 주입점.
@@ -49,6 +50,9 @@ class HomePage extends StatefulWidget {
 
   /// 위젯 테스트에서 홈 화면 위젯 갱신을 대체하기 위한 주입점.
   final Future<void> Function()? refreshHomeWidgets;
+
+  /// 위젯·통합 테스트에서 다음 주 미리보기 식단을 네트워크 없이 제공하기 위한 주입점.
+  final DatedWeekMealLoader? loadDatedWeek;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -475,6 +479,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         context: context,
         nextWeekStartFuture: nextWeekStart,
         appInfo: appInfo,
+        loadDatedWeek: widget.loadDatedWeek,
       );
     } finally {
       _openingNextWeek = false;

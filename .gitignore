@@ -58,3 +58,6 @@ docs/superpowers/
 # Local privacy review docs
 docs/analytics_privacy_review.md
 docs/crashlytics_privacy_review.md
+
+# Generated store screenshots
+/out/

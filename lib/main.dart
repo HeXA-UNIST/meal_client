@@ -116,7 +116,10 @@ void main() async {
 }
 
 class BapUApp extends StatelessWidget {
-  const BapUApp({super.key});
+  const BapUApp({super.key, this.home = const HomePage()});
+
+  /// 통합 테스트 등에서 목 데이터가 주입된 첫 화면을 지정할 때 사용한다.
+  final Widget home;
 
   @override
   Widget build(BuildContext context) {
@@ -152,7 +155,7 @@ class BapUApp extends StatelessWidget {
       themeMode: themeMode,
       theme: _lightTheme,
       darkTheme: _darkTheme,
-      home: const HomePage(),
+      home: home,
     );
   }
 }
