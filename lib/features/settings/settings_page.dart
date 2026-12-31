@@ -158,11 +158,14 @@ class _SectionHeader extends StatelessWidget {
         _settingsHorizontalPadding,
         4,
       ),
-      child: Text(
-        title,
-        style: theme.textTheme.labelLarge!.copyWith(
-          color: theme.colorScheme.primary,
-          fontWeight: FontWeight.w700,
+      child: Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: theme.textTheme.labelLarge!.copyWith(
+            color: theme.colorScheme.primary,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     );
@@ -406,12 +409,16 @@ class _ExternalLinkTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      title: Text(title),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () async {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      },
+    return Semantics(
+      link: true,
+      child: ListTile(
+        title: Text(title),
+        trailing: const Icon(Icons.chevron_right),
+        internalAddSemanticForOnTap: false,
+        onTap: () async {
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        },
+      ),
     );
   }
 }

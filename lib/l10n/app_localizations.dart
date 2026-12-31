@@ -239,6 +239,18 @@ abstract class AppLocalizations {
   /// **'메뉴 공유하기'**
   String get shareMenu;
 
+  /// No description provided for @switchMealHint.
+  ///
+  /// In ko, this message translates to:
+  /// **'{meal}으로 전환'**
+  String switchMealHint(String meal);
+
+  /// No description provided for @notificationPeriodTimeLabel.
+  ///
+  /// In ko, this message translates to:
+  /// **'{period} 알림 시간'**
+  String notificationPeriodTimeLabel(String period);
+
   /// No description provided for @mealCopied.
   ///
   /// In ko, this message translates to:

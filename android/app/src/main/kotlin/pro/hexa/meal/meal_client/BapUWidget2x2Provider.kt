@@ -301,21 +301,40 @@ class BapUWidget2x2Provider : BapUBaseWidgetProvider() {
 
             val items = data.menuItems(context, cafeteria)
             val menu = layoutWidgetMenu(context, widthPx, heightPx, items, twoColumnMenu, ::setup)
+            val noMenuText = context.getString(R.string.widget_no_menu)
+            val noMenuDescription = context.getString(R.string.widget_no_menu_description)
             if (twoColumnMenu) {
                 views.setViewVisibility(R.id.tv_menu, View.GONE)
                 views.setViewVisibility(R.id.menu_columns, View.VISIBLE)
                 views.setTextViewText(R.id.tv_menu_left, menu.leftText)
                 views.setTextViewText(R.id.tv_menu_right, menu.rightText)
+                views.setContentDescription(
+                    R.id.tv_menu_left,
+                    if (menu.leftText == noMenuText) noMenuDescription else null,
+                )
+                views.setContentDescription(R.id.tv_menu_right, null)
                 views.setInt(R.id.tv_menu_left, "setMaxLines", WIDGET_MENU_MAX_LINES_SAFETY_CAP)
                 views.setInt(R.id.tv_menu_right, "setMaxLines", WIDGET_MENU_MAX_LINES_SAFETY_CAP)
             } else {
                 views.setViewVisibility(R.id.tv_menu, View.VISIBLE)
                 views.setViewVisibility(R.id.menu_columns, View.GONE)
                 views.setTextViewText(R.id.tv_menu, menu.leftText)
+                views.setContentDescription(
+                    R.id.tv_menu,
+                    if (menu.leftText == noMenuText) noMenuDescription else null,
+                )
                 views.setInt(R.id.tv_menu, "setMaxLines", WIDGET_MENU_MAX_LINES_SAFETY_CAP)
             }
 
             views.bindOperatingStatus(R.id.tv_status, statusDisplay)
+            views.setContentDescription(
+                R.id.tv_status,
+                if (statusDisplay.second == noMenuText) {
+                    context.getString(R.string.widget_no_status_description)
+                } else {
+                    null
+                },
+            )
 
             views.applyTextSizes(
                 menu.textSizeSp, listOf(R.id.tv_menu, R.id.tv_menu_left, R.id.tv_menu_right),

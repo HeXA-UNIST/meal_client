@@ -18,6 +18,8 @@
     <string name="widget_loading">Loading…</string>
     <string name="widget_no_data">No data</string>
     <string name="widget_no_menu">-</string>
+    <string name="widget_no_menu_description">No menu</string>
+    <string name="widget_no_status_description">Hours unavailable</string>
 
     <!-- 식사 시간 -->
     <string name="meal_breakfast">Breakfast</string>

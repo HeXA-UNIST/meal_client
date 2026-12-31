@@ -82,6 +82,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareMenu => 'Share menu';
 
   @override
+  String switchMealHint(String meal) {
+    return 'Switch to $meal';
+  }
+
+  @override
+  String notificationPeriodTimeLabel(String period) {
+    return '$period notification time';
+  }
+
+  @override
   String get mealCopied => 'Meal copied';
 
   @override

@@ -53,7 +53,11 @@ class _ExactAlarmPermissionNoticeState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l10n.exactAlarmNotificationsPaused),
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: Text(l10n.exactAlarmNotificationsPaused),
+            ),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(

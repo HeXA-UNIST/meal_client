@@ -9,16 +9,18 @@ class MealOfDaySwitchButton extends StatelessWidget {
     required this.onPressed,
     required this.label,
     required this.icon,
+    this.semanticsHint,
   });
 
   final void Function()? onPressed;
   final String label;
   final IconData icon;
+  final String? semanticsHint;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return TextButton.icon(
+    final button = TextButton.icon(
       onPressed: onPressed,
       label: SizedBox(
         width: 64,
@@ -41,6 +43,10 @@ class MealOfDaySwitchButton extends StatelessWidget {
         backgroundColor: colorScheme.primaryContainer,
         overlayColor: colorScheme.onPrimaryContainer,
       ),
+    );
+    if (semanticsHint == null) return button;
+    return MergeSemantics(
+      child: Semantics(hint: semanticsHint, child: button),
     );
   }
 }
@@ -255,6 +261,7 @@ class _AnimatedDateTitleState extends State<AnimatedDateTitle> {
   Locale? _cachedLocale;
   DateTime? _cachedMonday;
   List<String> _dateLabels = const [];
+  List<String>? _dateSemanticsLabels;
 
   int _resolveDisplayIndex() {
     final controller = widget.tabController;
@@ -326,10 +333,20 @@ class _AnimatedDateTitleState extends State<AnimatedDateTitle> {
         final day = widget.mondayOfWeek.add(Duration(days: i));
         return _getLocalizedDate(day.month, day.day, locale);
       }, growable: false);
+      _dateSemanticsLabels = locale.languageCode == 'ko'
+          ? null
+          : List.generate(DayOfWeek.values.length, (i) {
+              final day = widget.mondayOfWeek.add(Duration(days: i));
+              return _getEnglishFullDate(day.month, day.day);
+            }, growable: false);
     }
 
     return RepaintBoundary(
-      child: Text(_dateLabels[_displayIndex], style: _titleStyle),
+      child: Text(
+        _dateLabels[_displayIndex],
+        semanticsLabel: _dateSemanticsLabels?[_displayIndex],
+        style: _titleStyle,
+      ),
     );
   }
 }
@@ -375,4 +392,28 @@ String _getLocalizedDate(int month, int day, Locale locale) {
 
   final monthStr = isKorean ? korMonths[month - 1] : engMonths[month - 1];
   return isKorean ? '$monthStr $day일' : '$monthStr $day';
+}
+
+/// 영어 스크린 리더가 월 약어 대신 전체 월 이름을 읽도록 변환한다.
+String _getEnglishFullDate(int month, int day) {
+  const fullMonths = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  if (month < 1 || month > 12) {
+    throw FormatException('Invalid month: $month');
+  }
+
+  return '${fullMonths[month - 1]} $day';
 }

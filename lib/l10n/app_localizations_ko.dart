@@ -82,6 +82,16 @@ class AppLocalizationsKo extends AppLocalizations {
   String get shareMenu => '메뉴 공유하기';
 
   @override
+  String switchMealHint(String meal) {
+    return '$meal으로 전환';
+  }
+
+  @override
+  String notificationPeriodTimeLabel(String period) {
+    return '$period 알림 시간';
+  }
+
+  @override
   String get mealCopied => '식단을 복사했어요.';
 
   @override

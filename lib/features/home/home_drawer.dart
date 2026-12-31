@@ -132,7 +132,10 @@ class _HomeDialogTitle extends StatelessWidget {
           ),
         ),
         SizedBox(height: 8),
-        Text(title, textAlign: TextAlign.center),
+        Semantics(
+          header: true,
+          child: Text(title, textAlign: TextAlign.center),
+        ),
       ],
     );
   }
@@ -142,39 +145,45 @@ class _DrawerItem extends StatelessWidget {
   final IconData icon;
   final String title;
   final VoidCallback onTap;
+  final bool isLink;
 
   const _DrawerItem({
     required this.icon,
     required this.title,
     required this.onTap,
+    this.isLink = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.only(left: 40, right: 16),
-          child: SizedBox(
-            height: 56,
-            child: Row(
-              children: [
-                Icon(icon, color: Colors.white),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    title,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
+    return Semantics(
+      button: !isLink,
+      link: isLink,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 40, right: 16),
+            child: SizedBox(
+              height: 56,
+              child: Row(
+                children: [
+                  Icon(icon, color: Colors.white),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      title,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -275,11 +284,14 @@ class _OperationHoursPeriodSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
         SizedBox(height: 8),
@@ -327,11 +339,14 @@ class _OperationHoursCafeteriaEntry extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          _cafeteriaName(l10n, cafeteria),
-          textAlign: TextAlign.center,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w600,
+        Semantics(
+          header: true,
+          child: Text(
+            _cafeteriaName(l10n, cafeteria),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
         SizedBox(height: 4),
@@ -539,6 +554,7 @@ class _HomePageDrawerState extends State<HomePageDrawer> {
           _DrawerItem(
             icon: Icons.help_outline_outlined,
             title: l10n.contactDeveloper,
+            isLink: true,
             onTap: () async => await launchUrl(
               Uri.parse("https://pf.kakao.com/_xcaYlxj"),
               mode: LaunchMode.externalApplication,

@@ -96,7 +96,9 @@ fun layoutWidgetMenu(
     }
 
     val filtered = items.map(::formatWidgetMenuItem).filter { it.isNotEmpty() }
-    if (filtered.isEmpty()) return WidgetMenuLayout(textSizeSp, "-")
+    if (filtered.isEmpty()) {
+        return WidgetMenuLayout(textSizeSp, context.getString(R.string.widget_no_menu))
+    }
 
     if (!twoColumns) {
         return WidgetMenuLayout(
@@ -196,7 +198,7 @@ fun truncateMenuByRealLayout(
     setup: (root: View) -> Unit
 ): String {
     val filtered = items.filter { it.isNotEmpty() }
-    if (filtered.isEmpty()) return "-"
+    if (filtered.isEmpty()) return context.getString(R.string.widget_no_menu)
 
     fun fits(text: String): Boolean {
         val root = LayoutInflater.from(context).inflate(layoutResId, null)
@@ -288,7 +290,7 @@ fun truncateMenuTwoColumnsByRealLayout(
     setup: (root: View) -> Unit
 ): Pair<String, String> {
     val filtered = items.filter { it.isNotEmpty() }
-    if (filtered.isEmpty()) return "-" to ""
+    if (filtered.isEmpty()) return context.getString(R.string.widget_no_menu) to ""
 
     fun fits(left: String, right: String): Boolean {
         val root = LayoutInflater.from(context).inflate(layoutResId, null)

@@ -259,6 +259,11 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
                         MealOfDay.lunch => (l10n.lunch, Icons.restaurant),
                         MealOfDay.dinner => (l10n.dinner, Icons.nightlight),
                       };
+                      final nextLabel = switch (mealOfDay.next) {
+                        MealOfDay.breakfast => l10n.breakfast,
+                        MealOfDay.lunch => l10n.lunch,
+                        MealOfDay.dinner => l10n.dinner,
+                      };
                       return MealOfDaySwitchButton(
                         onPressed: () async {
                           if (_horizontalInputActive ||
@@ -296,6 +301,7 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
                         },
                         label: label,
                         icon: icon,
+                        semanticsHint: l10n.switchMealHint(nextLabel),
                       );
                     },
                   ),
@@ -350,9 +356,13 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
             return _buildTabBarView(snapshot.data!, mealTopPadding);
           } else if (snapshot.hasError) {
             return Center(
-              child: Text(
-                l10n.cannotLoadMeal,
-                style: theme.textTheme.titleMedium,
+              child: Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  l10n.cannotLoadMeal,
+                  style: theme.textTheme.titleMedium,
+                ),
               ),
             );
           } else {
@@ -403,9 +413,13 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
                 );
               } else {
                 return Center(
-                  child: Text(
-                    l10n.cannotLoadMeal,
-                    style: theme.textTheme.titleMedium,
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Text(
+                      l10n.cannotLoadMeal,
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ),
                 );
               }

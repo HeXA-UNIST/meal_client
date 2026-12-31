@@ -784,6 +784,7 @@ private struct BapUWidgetView: View {
     .padding(.top, topContentPadding)
     .padding(.bottom, bottomContentPadding)
     .frame(maxHeight: .infinity, alignment: .center)
+    .accessibilityElement(children: .combine)
     .widgetURL(URL(string: "bapu://home"))
     .modifier(WidgetBackgroundModifier())
   }

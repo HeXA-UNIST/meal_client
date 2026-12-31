@@ -24,6 +24,18 @@
   "cannotLoadMeal": "Cannot load meal information.",
   "copyMenu": "Copy menu",
   "shareMenu": "Share menu",
+  "switchMealHint": "Switch to {meal}",
+  "@switchMealHint": {
+    "placeholders": {
+      "meal": { "type": "String" }
+    }
+  },
+  "notificationPeriodTimeLabel": "{period} notification time",
+  "@notificationPeriodTimeLabel": {
+    "placeholders": {
+      "period": { "type": "String" }
+    }
+  },
   "mealCopied": "Meal copied",
   "mealCopyFailed": "Couldn’t copy the meal.",
   "noMeal": "There is no meal information.",
