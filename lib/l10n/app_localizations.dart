@@ -704,7 +704,7 @@ abstract class AppLocalizations {
   /// No description provided for @telemetryDisabledNotice.
   ///
   /// In ko, this message translates to:
-  /// **'정보 수집을 중단하고 저장된 데이터를 삭제했습니다.'**
+  /// **'정보 수집을 중단하고 기기 내 데이터 삭제를 요청했습니다.'**
   String get telemetryDisabledNotice;
 
   /// No description provided for @telemetryUpdateFailed.

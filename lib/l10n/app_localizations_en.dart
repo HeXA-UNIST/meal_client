@@ -337,7 +337,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get telemetryDisabledNotice =>
-      'Stopped collection and deleted stored data.';
+      'Stopped data collection and requested deletion of data on this device.';
 
   @override
   String get telemetryUpdateFailed =>

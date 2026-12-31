@@ -328,7 +328,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get telemetrySettingSubtitle => '밥먹어U 개선을 위해 익명으로 사용 정보를 수집합니다.';
 
   @override
-  String get telemetryDisabledNotice => '정보 수집을 중단하고 저장된 데이터를 삭제했습니다.';
+  String get telemetryDisabledNotice => '정보 수집을 중단하고 기기 내 데이터 삭제를 요청했습니다.';
 
   @override
   String get telemetryUpdateFailed => '개인정보 설정을 적용하지 못했습니다. 다시 시도해 주세요.';
