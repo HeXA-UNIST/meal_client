@@ -62,3 +62,6 @@ docs/crashlytics_privacy_review.md
 
 # Generated store screenshots
 /out/
+
+.codex
+.agents
