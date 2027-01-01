@@ -18,7 +18,7 @@ import 'package:meal_client/main.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'fixtures/screenshot_fixtures.dart';
+import 'screenshot_fixtures.dart';
 
 const _localesDefine = String.fromEnvironment(
   'SCREENSHOT_LOCALES',

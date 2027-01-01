@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import png_validate  # noqa: E402
@@ -528,20 +528,18 @@ def _run_drive(
     thread.start()
     _run([adb, "-s", serial, "reverse", f"tcp:{DEVICE_HOOK_PORT}", f"tcp:{host_port}"])
     try:
-        env = os.environ.copy()
-        env["SCREENSHOT_USE_HOOK"] = "1"
         cmd = [
             flutter,
             "drive",
             "--debug",
             "--no-pub",
             f"--use-application-binary={apk_path}",
-            "--driver=test_driver/integration_test.dart",
+            "--driver=integration_test/screenshot_driver.dart",
             "--target=integration_test/screenshot_test.dart",
             "-d",
             serial,
         ]
-        _run(cmd, env=env, cwd=REPO_ROOT)
+        _run(cmd, cwd=REPO_ROOT)
     finally:
         subprocess.run(
             [adb, "-s", serial, "reverse", "--remove", f"tcp:{DEVICE_HOOK_PORT}"],

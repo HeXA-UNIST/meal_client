@@ -118,7 +118,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 tool/screenshots/run_android.py --build-only
+          python3 .github/scripts/screenshots/run_android.py --build-only
 
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v7
@@ -221,7 +221,7 @@ jobs:
         run: |
           set -euo pipefail
           # GitHub Actions ubuntu-latest에는 물리 GPU가 없어 CPU 소프트웨어 렌더러(SwiftShader)를 사용한다.
-          python3 tool/screenshots/run_android.py \
+          python3 .github/scripts/screenshots/run_android.py \
             --apk build/app/outputs/flutter-apk/app-debug.apk \
             --targets "${{ matrix.targets }}" \
             --locales "${{ needs.android-build.outputs.locales }}" \
@@ -263,7 +263,7 @@ jobs:
           import sys
           from pathlib import Path
 
-          sys.path.insert(0, "tool/screenshots")
+          sys.path.insert(0, ".github/scripts/screenshots")
           import png_validate
 
           root = Path("out/screenshots/google_play")
@@ -402,7 +402,7 @@ jobs:
           if [ "$LOCALES" = "all" ]; then
             LOCALES="ko,en"
           fi
-          python3 tool/screenshots/run_ios.py \
+          python3 .github/scripts/screenshots/run_ios.py \
             --targets "$IOS_TARGETS" \
             --locales "$LOCALES"
 
