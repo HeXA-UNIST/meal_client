@@ -590,12 +590,12 @@ class _NestedPageScrollViewState extends State<NestedPageScrollView>
           if (_touchScrolling) _finish();
         },
         child: PageView.builder(
-          scrollDirection: Axis.vertical,
+          scrollDirection: .vertical,
           itemCount: widget.controller.pageCount,
           controller: widget.controller,
           physics: const NeverScrollableScrollPhysics(),
           onPageChanged: widget.onPageChanged,
-          itemBuilder: (context, pageIndex) => _KeptAliveItem(
+          itemBuilder: (_, pageIndex) => _KeptAliveItem(
             scrollController: scrollControllers[pageIndex],
             pageController: widget.controller,
             pageIndex: pageIndex,
@@ -749,8 +749,8 @@ class _KeptAliveItemState extends State<_KeptAliveItem>
     // 내부 콘텐츠를 별도 합성 레이어로 분리한다.
     final child = _cachedChild;
     return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        scrollDirection: Axis.vertical,
+      builder: (_, constraints) => SingleChildScrollView(
+        scrollDirection: .vertical,
         controller: widget.scrollController,
         reverse: _reverse,
         physics: const _ImplicitOnlyScrollPhysics(),
@@ -811,11 +811,10 @@ class NestedPageScrollControllerGroup {
 
   NestedPageScrollControllerGroup({
     required int count,
-    required int pageCount,
+    required this._pageCount,
     int initialPage = 0,
     int? activeIndex,
-  }) : assert(pageCount <= 32),
-       _pageCount = pageCount,
+  }) : assert(_pageCount <= 32),
        _page = initialPage,
        _activeIndex = activeIndex ?? -1 {
     _dirtySiblings = List<bool>.filled(count, false);
@@ -843,7 +842,7 @@ class NestedPageScrollControllerGroup {
             _isSyncing = wasSyncing;
           }
         },
-        pageCount: pageCount,
+        pageCount: _pageCount,
       );
 
       // 매 스크롤 픽셀마다 호출되지만, 실제로 rounded 값이

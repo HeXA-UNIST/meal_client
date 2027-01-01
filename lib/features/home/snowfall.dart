@@ -139,7 +139,7 @@ class _SnowfallSceneState extends State<SnowfallScene>
         child: ColoredBox(
           color: theme.scaffoldBackgroundColor,
           child: Stack(
-            fit: StackFit.passthrough,
+            fit: .passthrough,
             children: [
               Positioned.fill(
                 child: _SnowLayer(field: _field, color: color, opacity: 1),
@@ -202,7 +202,7 @@ class SnowfallOverlay extends StatelessWidget {
     final scope = context.dependOnInheritedWidgetOfExactType<_SnowfallScope>();
     if (scope == null) return child;
     return Stack(
-      fit: StackFit.passthrough,
+      fit: .passthrough,
       children: [
         child,
         Positioned.fill(

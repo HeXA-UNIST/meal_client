@@ -97,7 +97,7 @@ class MealPageGrid extends StatelessWidget {
       padding: EdgeInsets.only(top: resolvedTopPadding),
       child: ValueListenableBuilder<AppInfo?>(
         valueListenable: resolvedAppInfo,
-        builder: (context, info, _) => _buildGrid(info, cardCount),
+        builder: (_, info, _) => _buildGrid(info, cardCount),
       ),
     );
   }
@@ -115,7 +115,7 @@ class MealPageGrid extends StatelessWidget {
     );
     return SafeArea(
       child: LayoutBuilder(
-        builder: (context, constraints) {
+        builder: (_, constraints) {
           final (columns, cardWidth) = _resolveGridMetrics(
             constraints.maxWidth,
             cardCount,
@@ -216,9 +216,9 @@ class _MealGridTable extends StatelessWidget {
             final rowIndex = cardIndex ~/ columns;
             cardIndex++;
             var title = switch (cafeteria) {
-              Cafeteria.dormitory => l10n.dormitoryCafeteria,
-              Cafeteria.student => l10n.studentCafeteria,
-              Cafeteria.faculty => l10n.facultyCafeteria,
+              .dormitory => l10n.dormitoryCafeteria,
+              .student => l10n.studentCafeteria,
+              .faculty => l10n.facultyCafeteria,
             };
 
             // 기숙사 식당 카드에만 한식·할랄 구분을 표시한다.
@@ -244,9 +244,9 @@ class _MealGridTable extends StatelessWidget {
               cardTitle: title,
               targetDate: targetDate,
               mealOfDayLabel: switch (mealOfDay) {
-                MealOfDay.breakfast => l10n.breakfast,
-                MealOfDay.lunch => l10n.lunch,
-                MealOfDay.dinner => l10n.dinner,
+                .breakfast => l10n.breakfast,
+                .lunch => l10n.lunch,
+                .dinner => l10n.dinner,
               },
               meal: meal,
               languageCode: Localizations.localeOf(context).languageCode,

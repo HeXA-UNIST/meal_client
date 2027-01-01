@@ -20,16 +20,16 @@ const mainColor = Color(0xFF00CD80);
 
 // 기존 기본 폰트가 Medium이었으므로 가변 폰트에서도 기본 텍스트는 500을 쓴다.
 const _pretendardTextTheme = TextTheme(
-  displayLarge: TextStyle(fontWeight: FontWeight.w500),
-  displayMedium: TextStyle(fontWeight: FontWeight.w500),
-  displaySmall: TextStyle(fontWeight: FontWeight.w500),
-  headlineLarge: TextStyle(fontWeight: FontWeight.w500),
-  headlineMedium: TextStyle(fontWeight: FontWeight.w500),
-  headlineSmall: TextStyle(fontWeight: FontWeight.w500),
-  titleLarge: TextStyle(fontWeight: FontWeight.w500),
-  bodyLarge: TextStyle(fontWeight: FontWeight.w500),
-  bodyMedium: TextStyle(fontWeight: FontWeight.w500),
-  bodySmall: TextStyle(fontWeight: FontWeight.w500),
+  displayLarge: TextStyle(fontWeight: .w500),
+  displayMedium: TextStyle(fontWeight: .w500),
+  displaySmall: TextStyle(fontWeight: .w500),
+  headlineLarge: TextStyle(fontWeight: .w500),
+  headlineMedium: TextStyle(fontWeight: .w500),
+  headlineSmall: TextStyle(fontWeight: .w500),
+  titleLarge: TextStyle(fontWeight: .w500),
+  bodyLarge: TextStyle(fontWeight: .w500),
+  bodyMedium: TextStyle(fontWeight: .w500),
+  bodySmall: TextStyle(fontWeight: .w500),
 );
 
 const _defaultPageTransitionsTheme = PageTransitionsTheme();
@@ -49,7 +49,7 @@ ThemeData _buildTheme(Brightness brightness) {
       ColorScheme.fromSeed(
         seedColor: mainColor,
         brightness: brightness,
-        dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+        dynamicSchemeVariant: .fidelity,
       ).copyWith(
         onPrimaryContainer: Colors.white,
         onSurface: isLight ? const Color(0xFF131815) : const Color(0xFFF0F0F0),
@@ -146,7 +146,7 @@ class BapUApp extends StatelessWidget {
           data: theme.appBarTheme.copyWith(
             titleTextStyle: theme.textTheme.titleLarge?.copyWith(
               color: theme.colorScheme.onSurface,
-              fontWeight: FontWeight.w600,
+              fontWeight: .w600,
             ),
           ),
           child: child!,

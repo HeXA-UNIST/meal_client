@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 
-import 'package:meal_client/core/telemetry/analytics.dart';
 import 'package:meal_client/domain/meal.dart';
 import 'package:meal_client/features/info/app_info.dart';
 import 'package:meal_client/features/meal/meal_data_source.dart';
@@ -28,7 +27,7 @@ Future<void> _showPreviewToast(BuildContext context, String message) async {
     FToast().init(context)
       ..removeQueuedCustomToasts()
       ..showToast(
-        gravity: ToastGravity.BOTTOM,
+        gravity: .BOTTOM,
         ignorePointer: true,
         child: Semantics(
           liveRegion: true,
@@ -59,7 +58,7 @@ Future<void> _showPreviewToast(BuildContext context, String message) async {
   await Fluttertoast.cancel();
   await Fluttertoast.showToast(
     msg: message,
-    toastLength: Toast.LENGTH_SHORT,
+    toastLength: .LENGTH_SHORT,
     timeInSecForIosWeb: 2,
     // Android는 색상을 전달하지 않아 기본 네이티브 Toast를 유지한다.
     backgroundColor: isIos ? backgroundColor : null,
@@ -161,10 +160,10 @@ class _NextWeekPreviewPageState extends State<NextWeekPreviewPage> {
     final l10n = AppLocalizations.of(context)!;
     // 식단 로딩·오류도 이 안에서 처리해 날짜·요일·끼니 선택을 계속 표시한다.
     return WeekMenuScaffold(
-      analyticsScreen: AnalyticsScreen.nextWeek,
+      analyticsScreen: .nextWeek,
       mondayOfWeek: _mondayOfWeek,
-      initialDayOfWeek: DayOfWeek.mon,
-      initialMealOfDay: MealOfDay.breakfast,
+      initialDayOfWeek: .mon,
+      initialMealOfDay: .breakfast,
       mealFuture: _mealFuture,
       appInfo: widget.appInfo,
       bannerText: l10n.previewingNextWeek,

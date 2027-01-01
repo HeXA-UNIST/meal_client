@@ -187,7 +187,7 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
       child: ValueListenableBuilder<bool>(
         valueListenable: _mealTransitionActive,
         child: dayOfWeekTabBarContent,
-        builder: (context, active, child) =>
+        builder: (_, active, child) =>
             IgnorePointer(ignoring: active, child: child),
       ),
     );
@@ -253,16 +253,16 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
                 RepaintBoundary(
                   child: ValueListenableBuilder<MealOfDay>(
                     valueListenable: _mealOfDayNotifier,
-                    builder: (context, mealOfDay, _) {
+                    builder: (_, mealOfDay, _) {
                       final (label, icon) = switch (mealOfDay) {
-                        MealOfDay.breakfast => (l10n.breakfast, Icons.sunny),
-                        MealOfDay.lunch => (l10n.lunch, Icons.restaurant),
-                        MealOfDay.dinner => (l10n.dinner, Icons.nightlight),
+                        .breakfast => (l10n.breakfast, Icons.sunny),
+                        .lunch => (l10n.lunch, Icons.restaurant),
+                        .dinner => (l10n.dinner, Icons.nightlight),
                       };
                       final nextLabel = switch (mealOfDay.next) {
-                        MealOfDay.breakfast => l10n.breakfast,
-                        MealOfDay.lunch => l10n.lunch,
-                        MealOfDay.dinner => l10n.dinner,
+                        .breakfast => l10n.breakfast,
+                        .lunch => l10n.lunch,
+                        .dinner => l10n.dinner,
                       };
                       return MealOfDaySwitchButton(
                         onPressed: () async {
@@ -332,7 +332,7 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
     return ValueListenableBuilder<bool>(
       valueListenable: _drawerOpen,
       child: scaffold,
-      builder: (context, isDrawerOpen, child) => PopScope(
+      builder: (_, isDrawerOpen, child) => PopScope(
         canPop: !isDrawerOpen,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) {
@@ -390,7 +390,7 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
         if (cacheSnapshot.hasData || cacheSnapshot.hasError) {
           return FutureBuilder<WeekMeal>(
             future: widget.mealFuture,
-            builder: (context, downloadSnapshot) {
+            builder: (_, downloadSnapshot) {
               if (downloadSnapshot.hasData || cacheSnapshot.hasData) {
                 return _buildTabBarView(
                   downloadSnapshot.hasData
@@ -595,9 +595,9 @@ class _PreviewBanner extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Text(
         text,
-        textAlign: TextAlign.center,
+        textAlign: .center,
         style: TextStyle(
-          fontWeight: FontWeight.w700,
+          fontWeight: .w700,
           color: colorScheme.onPrimaryContainer,
         ),
       ),

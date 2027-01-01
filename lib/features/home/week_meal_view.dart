@@ -500,7 +500,7 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
               widget.onPageChanged(page);
             }
           },
-          builder: (context, pageIndex) => MealPageGrid(
+          builder: (_, pageIndex) => MealPageGrid(
             meal: dayMeal.fromMealOfDay(MealOfDay.values[pageIndex]),
             mealOfDay: MealOfDay.values[pageIndex],
             targetDate: targetDate,
@@ -529,7 +529,7 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
               ? 1.0
               : -1.0;
           return Stack(
-            fit: StackFit.expand,
+            fit: .expand,
             children: [
               if (distance > 0)
                 Align(

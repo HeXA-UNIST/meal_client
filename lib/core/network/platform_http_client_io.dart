@@ -46,7 +46,7 @@ Client createPlatformHttpClient() {
     try {
       // Android에서는 Cronet을 우선 사용해 네트워크 스택을 최적화한다.
       // data.dart에 구현된 디스크 캐시를 사용하기 때문에, 캐시는 비활성화한다.
-      final engine = CronetEngine.build(cacheMode: CacheMode.disabled);
+      final engine = CronetEngine.build(cacheMode: .disabled);
       return CronetClient.fromCronetEngine(engine);
     } catch (_) {
       // Google Play 서비스가 없거나 Cronet 엔진 초기화에 실패하면

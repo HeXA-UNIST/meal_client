@@ -124,7 +124,7 @@ TextSpan _menuSpan(
   return TextSpan(
     children: [
       WidgetSpan(
-        alignment: PlaceholderAlignment.middle,
+        alignment: .middle,
         child: Padding(
           padding: EdgeInsetsDirectional.only(end: iconGap),
           child: Icon(
@@ -221,7 +221,7 @@ TextStyle _operatingTimeTextStyle(ThemeData theme, Color color) {
   return theme.textTheme.labelMedium!.copyWith(
     color: color,
     fontSize: 11,
-    fontWeight: FontWeight.w700,
+    fontWeight: .w700,
     letterSpacing: 0,
     height: 1,
   );
@@ -381,8 +381,8 @@ class _MenuWithKcal extends StatelessWidget {
         final menuText = Text.rich(
           menuSpan,
           style: effectiveMenuStyle,
-          textAlign: TextAlign.start,
-          textWidthBasis: TextWidthBasis.parent,
+          textAlign: .start,
+          textWidthBasis: .parent,
           textHeightBehavior: heightBehavior,
         );
         final kcalText = Text(
@@ -390,13 +390,13 @@ class _MenuWithKcal extends StatelessWidget {
           style: effectiveKcalStyle,
           maxLines: 1,
           softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.start,
-          textWidthBasis: TextWidthBasis.parent,
+          overflow: .ellipsis,
+          textAlign: .start,
+          textWidthBasis: .parent,
           textHeightBehavior: heightBehavior,
         );
         final nextLine = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: .stretch,
           children: [
             menuText,
             Align(alignment: Alignment.centerRight, child: kcalText),
@@ -562,7 +562,7 @@ class _LongPressSplashState extends State<_LongPressSplash> {
       // deferToChild(기본값)로는 Column 내부의 빈 여백·패딩 영역이 히트 테스트를
       // 통과하지 못해 롱프레스 자체가 인식되지 않는다. InkWell도 내부적으로
       // opaque를 사용하므로 카드 전체 영역에서 반응하도록 맞춘다.
-      behavior: HitTestBehavior.opaque,
+      behavior: .opaque,
       // 스크린 리더 공유는 카드 헤더의 CustomSemanticsAction으로만 노출해
       // 중복 longPress 액션 생성과 상위 explicitChildNodes 전파 차단을 막는다.
       excludeFromSemantics: true,
@@ -614,7 +614,7 @@ class MealCard extends StatelessWidget {
     late final sectionTitleStyle = theme.textTheme.labelSmall!.copyWith(
       fontSize: 10.5,
       color: _sectionTitleColor(theme),
-      fontWeight: FontWeight.w600,
+      fontWeight: .w600,
       height: 1.1,
     );
     final operatingTimeColor = isOperating
@@ -641,7 +641,7 @@ class MealCard extends StatelessWidget {
     late final allergenPlaceholderDimensions = [
       PlaceholderDimensions(
         size: Size(allergenLeadingWidth, allergenIconSize * allergenScale),
-        alignment: PlaceholderAlignment.middle,
+        alignment: .middle,
       ),
     ];
 
@@ -764,13 +764,13 @@ class MealCard extends StatelessWidget {
     final scopedScale = MealCardMetadataScaleScope.maybeOf(context);
     Widget buildMetadataRow(double scale) {
       return Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: .center,
         children: [
           Expanded(
             child: operatingTimeLabel == null
                 ? const SizedBox()
                 : Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                    crossAxisAlignment: .center,
                     children: [
                       Icon(
                         // 운영 여부를 색상뿐 아니라 아이콘 모양으로도
@@ -788,7 +788,7 @@ class MealCard extends StatelessWidget {
                             semanticsLabel:
                                 '$operatingTimeLabel, ${isOperating ? l10n.cafeteriaOperating : l10n.cafeteriaNotOperating}',
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            overflow: .ellipsis,
                             style: operatingTimeStyle.copyWith(
                               fontSize: operatingTimeStyle.fontSize! * scale,
                             ),
@@ -803,7 +803,7 @@ class MealCard extends StatelessWidget {
             Text(
               kcalText,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: .ellipsis,
               style: kcalStyle.copyWith(fontSize: kcalStyle.fontSize! * scale),
             ),
         ],
@@ -817,8 +817,8 @@ class MealCard extends StatelessWidget {
     final cardContent = Semantics(
       explicitChildNodes: true,
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: .min,
+        crossAxisAlignment: .start,
         children: [
           // ColoredBox 대신 Ink를 사용: ColoredBox는 일반 자식으로 그려져
           // Material의 잉크 스플래시보다 항상 위에 칠해지므로 타이틀 바
@@ -862,7 +862,7 @@ class MealCard extends StatelessWidget {
                     child: Center(
                       child: Text(
                         title,
-                        textAlign: TextAlign.center,
+                        textAlign: .center,
                         style: theme.textTheme.titleSmall!.copyWith(
                           // #006B42 = oklch(0.465091 0.107810 158.53).
                           // sRGB 최대 채도에 가깝고 #E8F7F2에서 APCA Lc 75.26이다.
@@ -872,7 +872,7 @@ class MealCard extends StatelessWidget {
                                     .withSaturation(0.8)
                                     .withLightness(0.7)
                                     .toColor(),
-                          fontWeight: FontWeight.w600,
+                          fontWeight: .w600,
                         ),
                       ),
                     ),
@@ -919,7 +919,7 @@ class MealCard extends StatelessWidget {
       shape: defaultTargetPlatform == TargetPlatform.iOS
           ? RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(24))
           : RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: .antiAlias,
       elevation: 1,
       shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.16667),
       surfaceTintColor: Colors.transparent,
@@ -994,7 +994,7 @@ class _CopyableMealContentState extends State<_CopyableMealContent> {
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: Stack(
-        fit: StackFit.passthrough,
+        fit: .passthrough,
         children: [
           widget.child,
           Positioned(

@@ -55,14 +55,14 @@ List<MealNotificationContent> buildMealNotificationContents({
         }
       } else {
         label = switch (cafeteria) {
-          Cafeteria.dormitory => l10n.dormitoryCafeteria, // unreachable
-          Cafeteria.student => l10n.studentCafeteria,
-          Cafeteria.faculty => l10n.facultyCafeteria,
+          .dormitory => l10n.dormitoryCafeteria, // unreachable
+          .student => l10n.studentCafeteria,
+          .faculty => l10n.facultyCafeteria,
         };
         notificationId = switch (cafeteria) {
-          Cafeteria.dormitory => 0, // unreachable
-          Cafeteria.student => 3,
-          Cafeteria.faculty => 4,
+          .dormitory => 0, // unreachable
+          .student => 3,
+          .faculty => 4,
         };
       }
       mealsByLabel
@@ -165,16 +165,16 @@ bool mealContainsKeyword(Meal meal, String keywordLower) {
 
 String _periodLabel(MealNotificationPeriod period, AppLocalizations l10n) =>
     switch (period) {
-      MealNotificationPeriod.morning => l10n.notificationTodayBreakfast,
-      MealNotificationPeriod.lunch => l10n.notificationTodayLunch,
-      MealNotificationPeriod.dinner => l10n.notificationTodayDinner,
-      MealNotificationPeriod.night => l10n.notificationTomorrowBreakfast,
+      .morning => l10n.notificationTodayBreakfast,
+      .lunch => l10n.notificationTodayLunch,
+      .dinner => l10n.notificationTodayDinner,
+      .night => l10n.notificationTomorrowBreakfast,
     };
 
 String _mealOfDayLabel(MealNotificationPeriod period, AppLocalizations l10n) =>
     switch (period) {
-      MealNotificationPeriod.morning => l10n.breakfast,
-      MealNotificationPeriod.night => l10n.notificationTomorrowBreakfast,
-      MealNotificationPeriod.lunch => l10n.lunch,
-      MealNotificationPeriod.dinner => l10n.dinner,
+      .morning => l10n.breakfast,
+      .night => l10n.notificationTomorrowBreakfast,
+      .lunch => l10n.lunch,
+      .dinner => l10n.dinner,
     };

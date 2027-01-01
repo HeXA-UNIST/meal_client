@@ -14,7 +14,7 @@ import '../bapu_settings.dart';
 import 'notification_settings.dart' show DormMenuType, NotificationSettings;
 import 'exact_alarm_permission_notice.dart';
 
-const _selectedCafeteriaChipLabelStyle = TextStyle(fontWeight: FontWeight.w600);
+const _selectedCafeteriaChipLabelStyle = TextStyle(fontWeight: .w600);
 
 /// 식단 알림(키워드·시간대·요일·대상 식당) 전용 설정 페이지.
 class MealNotificationPage extends StatefulWidget {
@@ -108,15 +108,15 @@ class _MealNotificationPageState extends State<MealNotificationPage> {
 
   String _cafeteriaName(AppLocalizations l10n, Cafeteria cafeteria) =>
       switch (cafeteria) {
-        Cafeteria.dormitory => l10n.dormitoryCafeteria,
-        Cafeteria.student => l10n.studentCafeteria,
-        Cafeteria.faculty => l10n.facultyCafeteria,
+        .dormitory => l10n.dormitoryCafeteria,
+        .student => l10n.studentCafeteria,
+        .faculty => l10n.facultyCafeteria,
       };
 
   String _dormMenuTypeName(AppLocalizations l10n, DormMenuType type) =>
       switch (type) {
-        DormMenuType.korean => l10n.menuKorean,
-        DormMenuType.halal => l10n.menuHalal,
+        .korean => l10n.menuKorean,
+        .halal => l10n.menuHalal,
       };
 
   // SwitchListTile.onChanged에 async 람다를 사용할 수 없어 별도 메서드로 분리.
@@ -412,7 +412,7 @@ class _MealNotificationPageState extends State<MealNotificationPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                    crossAxisAlignment: .center,
                     children: [
                       Expanded(
                         child: TextField(
@@ -480,13 +480,13 @@ const List<DayOfWeek> _notificationDayOrder = [
 ];
 
 String _dayLabel(AppLocalizations l10n, DayOfWeek day) => switch (day) {
-  DayOfWeek.mon => l10n.mon,
-  DayOfWeek.tue => l10n.tue,
-  DayOfWeek.wed => l10n.wed,
-  DayOfWeek.thu => l10n.thu,
-  DayOfWeek.fri => l10n.fri,
-  DayOfWeek.sat => l10n.sat,
-  DayOfWeek.sun => l10n.sun,
+  .mon => l10n.mon,
+  .tue => l10n.tue,
+  .wed => l10n.wed,
+  .thu => l10n.thu,
+  .fri => l10n.fri,
+  .sat => l10n.sat,
+  .sun => l10n.sun,
 };
 
 Widget _platformSwitch(
@@ -534,7 +534,7 @@ class _SubGroupLabel extends StatelessWidget {
               color: enabled
                   ? theme.colorScheme.onSurfaceVariant
                   : theme.disabledColor,
-              fontWeight: FontWeight.w600,
+              fontWeight: .w600,
             ),
           ),
         ),
@@ -593,7 +593,7 @@ class _DayToggle extends StatelessWidget {
               height: diameter,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
+                shape: .circle,
                 color: fillColor,
                 border: Border.all(color: borderColor),
               ),
@@ -601,7 +601,7 @@ class _DayToggle extends StatelessWidget {
                 label,
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: labelColor,
-                  fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                  fontWeight: selected ? .bold : .w500,
                 ),
               ),
             ),
@@ -621,10 +621,10 @@ class _PeriodAlertRow extends StatelessWidget {
   final bool sectionEnabled;
 
   String _label(AppLocalizations l10n) => switch (period) {
-    MealNotificationPeriod.morning => l10n.breakfast,
-    MealNotificationPeriod.lunch => l10n.lunch,
-    MealNotificationPeriod.dinner => l10n.dinner,
-    MealNotificationPeriod.night => l10n.notificationPeriodNight,
+    .morning => l10n.breakfast,
+    .lunch => l10n.lunch,
+    .dinner => l10n.dinner,
+    .night => l10n.notificationPeriodNight,
   };
 
   String _formatTime(TimeOfDay t) =>

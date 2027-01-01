@@ -97,8 +97,7 @@ class _AnnouncementTextState extends State<_AnnouncementText> {
             uri,
             () =>
                 TapGestureRecognizer()
-                  ..onTap = () =>
-                      launchUrl(uri, mode: LaunchMode.externalApplication),
+                  ..onTap = () => launchUrl(uri, mode: .externalApplication),
           ),
         ),
       );
@@ -119,8 +118,8 @@ class _HomeDialogTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
+      mainAxisSize: .min,
+      crossAxisAlignment: .center,
       children: [
         SvgPicture.asset(
           'assets/imgs/bapu_logo.svg',
@@ -132,10 +131,7 @@ class _HomeDialogTitle extends StatelessWidget {
           ),
         ),
         SizedBox(height: 8),
-        Semantics(
-          header: true,
-          child: Text(title, textAlign: TextAlign.center),
-        ),
+        Semantics(header: true, child: Text(title, textAlign: .center)),
       ],
     );
   }
@@ -174,10 +170,10 @@ class _DrawerItem extends StatelessWidget {
                   Expanded(
                     child: Text(
                       title,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: .ellipsis,
                       style: const TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: .w600,
                         color: Colors.white,
                       ),
                     ),
@@ -237,12 +233,12 @@ class _OperationHoursDialogContent extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     if (!_hasAnyHours(operatingHours.weekday) &&
         !_hasAnyHours(operatingHours.weekend)) {
-      return Text(l10n.noOperationHours, textAlign: TextAlign.center);
+      return Text(l10n.noOperationHours, textAlign: .center);
     }
 
     return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: .min,
+      crossAxisAlignment: .stretch,
       children: [
         _OperationHoursPeriodSection(
           title: l10n.weekday,
@@ -282,23 +278,21 @@ class _OperationHoursPeriodSection extends StatelessWidget {
         .toList();
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Semantics(
           header: true,
           child: Text(
             title,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            textAlign: .center,
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: .w700),
           ),
         ),
         SizedBox(height: 8),
         if (entries.isEmpty)
           Text(
             l10n.noOperationHours,
-            textAlign: TextAlign.center,
+            textAlign: .center,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -332,21 +326,19 @@ class _OperationHoursCafeteriaEntry extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final mealLabelStyle = theme.textTheme.bodyMedium?.copyWith(
-      fontWeight: FontWeight.w600,
+      fontWeight: .w600,
       height: 1.1,
     );
     final timeStyle = theme.textTheme.bodyMedium?.copyWith(height: 1.4);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: .stretch,
       children: [
         Semantics(
           header: true,
           child: Text(
             _cafeteriaName(l10n, cafeteria),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+            textAlign: .center,
+            style: theme.textTheme.titleSmall?.copyWith(fontWeight: .w600),
           ),
         ),
         SizedBox(height: 4),
@@ -358,7 +350,7 @@ class _OperationHoursCafeteriaEntry extends StatelessWidget {
                 1: FixedColumnWidth(20),
                 2: IntrinsicColumnWidth(),
               },
-              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+              defaultVerticalAlignment: .middle,
               children: [
                 for (final mealOfDay in MealOfDay.values)
                   if (period.timeFor(cafeteria, mealOfDay) case final time?)
@@ -368,7 +360,7 @@ class _OperationHoursCafeteriaEntry extends StatelessWidget {
                           padding: EdgeInsets.zero,
                           child: Text(
                             _mealOfDayName(l10n, mealOfDay),
-                            textAlign: TextAlign.end,
+                            textAlign: .end,
                             style: mealLabelStyle,
                           ),
                         ),
@@ -480,7 +472,7 @@ class _HomePageDrawerState extends State<HomePageDrawer> {
                 showDialog(
                   context: rootContext,
                   barrierDismissible: false,
-                  builder: (BuildContext context) {
+                  builder: (BuildContext _) {
                     return HomeAnnouncementDialog(
                       close: dialogL10n.close,
                       title:
@@ -495,7 +487,7 @@ class _HomePageDrawerState extends State<HomePageDrawer> {
                 showDialog(
                   context: rootContext,
                   barrierDismissible: false,
-                  builder: (BuildContext context) {
+                  builder: (BuildContext _) {
                     return HomeAnnouncementDialog(
                       close: dialogL10n.close,
                       title: dialogL10n.announcement,
@@ -524,7 +516,7 @@ class _HomePageDrawerState extends State<HomePageDrawer> {
                   showDialog(
                     context: rootContext,
                     barrierDismissible: false,
-                    builder: (BuildContext context) {
+                    builder: (BuildContext _) {
                       return HomeOperationHoursDialog(
                         close: dialogL10n.close,
                         title: dialogL10n.operationHours,
@@ -539,7 +531,7 @@ class _HomePageDrawerState extends State<HomePageDrawer> {
                   showDialog(
                     context: rootContext,
                     barrierDismissible: false,
-                    builder: (BuildContext context) {
+                    builder: (BuildContext _) {
                       return HomeAnnouncementDialog(
                         close: dialogL10n.close,
                         title: dialogL10n.operationHours,
@@ -557,7 +549,7 @@ class _HomePageDrawerState extends State<HomePageDrawer> {
             isLink: true,
             onTap: () async => await launchUrl(
               Uri.parse("https://pf.kakao.com/_xcaYlxj"),
-              mode: LaunchMode.externalApplication,
+              mode: .externalApplication,
             ),
           ),
           const SafeArea(top: false, child: SizedBox(height: 12)),
@@ -598,17 +590,17 @@ ShapeBorder _drawerShape(BuildContext context) {
 
 String _cafeteriaName(AppLocalizations l10n, Cafeteria cafeteria) {
   return switch (cafeteria) {
-    Cafeteria.dormitory => l10n.dormitoryCafeteria,
-    Cafeteria.student => l10n.studentCafeteria,
-    Cafeteria.faculty => l10n.facultyCafeteria,
+    .dormitory => l10n.dormitoryCafeteria,
+    .student => l10n.studentCafeteria,
+    .faculty => l10n.facultyCafeteria,
   };
 }
 
 String _mealOfDayName(AppLocalizations l10n, MealOfDay mealOfDay) {
   return switch (mealOfDay) {
-    MealOfDay.breakfast => l10n.breakfast,
-    MealOfDay.lunch => l10n.lunch,
-    MealOfDay.dinner => l10n.dinner,
+    .breakfast => l10n.breakfast,
+    .lunch => l10n.lunch,
+    .dinner => l10n.dinner,
   };
 }
 

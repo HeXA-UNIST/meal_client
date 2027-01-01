@@ -214,8 +214,7 @@ class _PredictiveBackCupertinoTransitionState<T>
     return ValueListenableBuilder<bool>(
       valueListenable: notifier,
       child: widget.child,
-      builder: (context, inProgress, child) =>
-          _buildTransition(inProgress, child!),
+      builder: (_, inProgress, child) => _buildTransition(inProgress, child!),
     );
   }
 }

@@ -25,12 +25,12 @@ class MealOfDaySwitchButton extends StatelessWidget {
       label: SizedBox(
         width: 64,
         child: FittedBox(
-          fit: BoxFit.scaleDown,
+          fit: .scaleDown,
           child: Text(
             label,
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w600,
+              fontWeight: .w600,
               color: colorScheme.onPrimaryContainer,
             ),
           ),
@@ -114,7 +114,7 @@ class DayOfWeekTabBar extends StatelessWidget implements PreferredSizeWidget {
           child: Material(
             color: colorScheme.surfaceContainer,
             shape: const StadiumBorder(),
-            clipBehavior: Clip.antiAlias,
+            clipBehavior: .antiAlias,
             child: TabBar(
               onTap: onTap,
               tabs: List.generate(labels.length, (index) {
@@ -128,11 +128,9 @@ class DayOfWeekTabBar extends StatelessWidget implements PreferredSizeWidget {
                 final label = Text(
                   labels[index],
                   softWrap: false,
-                  overflow: TextOverflow.fade,
+                  overflow: .fade,
                   // 오늘인 요일은 w800으로 굵게 표시한다.
-                  style: isToday
-                      ? const TextStyle(fontWeight: FontWeight.w800)
-                      : null,
+                  style: isToday ? const TextStyle(fontWeight: .w800) : null,
                 );
                 return Tab(
                   child: labelOffset == 0
@@ -145,7 +143,7 @@ class DayOfWeekTabBar extends StatelessWidget implements PreferredSizeWidget {
               }),
               labelColor: colorScheme.onPrimaryContainer,
               unselectedLabelColor: unselectedLabelColor,
-              indicatorSize: TabBarIndicatorSize.tab,
+              indicatorSize: .tab,
               // 터치·호버 영역은 바의 양 끝까지 채우고, 선택 알약은 상하·양 끝만
               // 4px 안쪽으로 그려 칸마다 폭이 과도하게 좁아지지 않게 한다.
               indicatorPadding: const EdgeInsets.symmetric(
@@ -158,7 +156,7 @@ class DayOfWeekTabBar extends StatelessWidget implements PreferredSizeWidget {
               ),
               labelStyle: theme.textTheme.titleSmall!.copyWith(
                 fontSize: 16,
-                fontWeight: FontWeight.w600,
+                fontWeight: .w600,
               ),
               labelPadding: EdgeInsets.zero,
               overlayColor: _overlayColor,
@@ -252,7 +250,7 @@ class AnimatedDateTitle extends StatefulWidget {
 }
 
 class _AnimatedDateTitleState extends State<AnimatedDateTitle> {
-  static const _titleStyle = TextStyle(fontWeight: FontWeight.w700);
+  static const _titleStyle = TextStyle(fontWeight: .w700);
 
   late int _displayIndex;
   // DefaultTabController 교체 시 구 컨트롤러의 animation이 먼저 비워질 수 있어

@@ -43,7 +43,7 @@ class AllergySettingsPage extends StatelessWidget {
                     size: 18,
                   ),
                   label: Text(allergenName(l10n, id, short: true)),
-                  labelStyle: const TextStyle(fontWeight: FontWeight.w600),
+                  labelStyle: const TextStyle(fontWeight: .w600),
                   selected: enabledIds.contains(id),
                   onSelected: (_) =>
                       context.read<BapuSettings>().toggleAllergen(id),

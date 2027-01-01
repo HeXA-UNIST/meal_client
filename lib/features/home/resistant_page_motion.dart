@@ -130,7 +130,7 @@ class ResistantPageMotion {
   ) {
     _drag ??= position.drag(
       DragStartDetails(
-        kind: PointerDeviceKind.trackpad,
+        kind: .trackpad,
         sourceTimeStamp: details.sourceTimeStamp,
         globalPosition: details.globalPosition,
         localPosition: details.localPosition,

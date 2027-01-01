@@ -164,7 +164,7 @@ class _SectionHeader extends StatelessWidget {
           title,
           style: theme.textTheme.labelLarge!.copyWith(
             color: theme.colorScheme.primary,
-            fontWeight: FontWeight.w700,
+            fontWeight: .w700,
           ),
         ),
       ),
@@ -247,9 +247,7 @@ class _LanguageTile extends StatelessWidget {
         style: ButtonStyle(
           textStyle: WidgetStateProperty.resolveWith((states) {
             return theme.textTheme.labelLarge?.copyWith(
-              fontWeight: states.contains(WidgetState.selected)
-                  ? FontWeight.w600
-                  : null,
+              fontWeight: states.contains(WidgetState.selected) ? .w600 : null,
             );
           }),
           foregroundColor: WidgetStatePropertyAll(theme.colorScheme.onSurface),
@@ -294,9 +292,7 @@ class _ThemeTile extends StatelessWidget {
         style: ButtonStyle(
           textStyle: WidgetStateProperty.resolveWith((states) {
             return theme.textTheme.labelLarge?.copyWith(
-              fontWeight: states.contains(WidgetState.selected)
-                  ? FontWeight.w600
-                  : null,
+              fontWeight: states.contains(WidgetState.selected) ? .w600 : null,
             );
           }),
           foregroundColor: WidgetStatePropertyAll(theme.colorScheme.onSurface),
