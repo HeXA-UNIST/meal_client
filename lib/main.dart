@@ -11,6 +11,7 @@ import 'firebase_options.dart';
 import 'package:meal_client/core/native_startup.dart';
 import 'package:meal_client/core/predictive_back_cupertino_page_transitions_builder.dart';
 import 'package:meal_client/core/telemetry/telemetry.dart';
+import 'package:meal_client/core/web_viewport_scale.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
 import 'package:meal_client/features/home/home_page.dart';
 import 'package:meal_client/features/settings/bapu_settings.dart';
@@ -142,14 +143,16 @@ class BapUApp extends StatelessWidget {
       locale: locale,
       builder: (context, child) {
         final theme = Theme.of(context);
-        return AppBarTheme(
-          data: theme.appBarTheme.copyWith(
-            titleTextStyle: theme.textTheme.titleLarge?.copyWith(
-              color: theme.colorScheme.onSurface,
-              fontWeight: .w600,
+        return WebViewportScaler(
+          child: AppBarTheme(
+            data: theme.appBarTheme.copyWith(
+              titleTextStyle: theme.textTheme.titleLarge?.copyWith(
+                color: theme.colorScheme.onSurface,
+                fontWeight: .w600,
+              ),
             ),
+            child: child!,
           ),
-          child: child!,
         );
       },
       themeMode: themeMode,
