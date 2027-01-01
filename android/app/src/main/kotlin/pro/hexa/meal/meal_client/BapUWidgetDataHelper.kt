@@ -1,14 +1,19 @@
 package pro.hexa.meal.meal_client
 
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences  // getWidgetConfigPrefs 에서 사용
+import android.os.Build
+import android.util.SizeF
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.RemoteViews
 import android.widget.TextView
+import kotlin.math.roundToInt
 
 /** 본문은 이 크기 아래로 축소하지 않고, 위젯 크기 여유에 맞춰 열 구성별 상한까지 확대한다. */
 const val WIDGET_MENU_MIN_TEXT_SP = 12f
@@ -18,7 +23,8 @@ private const val WIDGET_MENU_SINGLE_COLUMN_REFERENCE_LINES = 7
 private const val WIDGET_MENU_TWO_COLUMN_REFERENCE_LINES = 5
 private const val WIDGET_MENU_SINGLE_COLUMN_REFERENCE_CHARS_PER_LINE = 9
 private const val WIDGET_MENU_TWO_COLUMN_REFERENCE_CHARS_PER_LINE = 8
-private val WIDGET_MENU_DESCRIPTION = Regex(" +\\([^()]*\\)")
+private val WIDGET_MENU_DESCRIPTION = Regex("(?: +\\([^()]*\\))+$")
+private val WIDGET_MENU_LEADING_PREFIX = Regex("^[^()]+\\)(?=\\s*\\S)")
 
 /** 실측 계산이 어긋나더라도 무한정 늘어나지 않도록 두는 하드 상한(안전장치). */
 const val WIDGET_MENU_MAX_LINES_SAFETY_CAP = 20
@@ -66,6 +72,13 @@ data class WidgetMenuLayout(
     val rightText: String = "",
 )
 
+/** 위젯에 표시할 메뉴명에서 끝의 공백 뒤 괄호 설명과 닫는 괄호만 있는 접두사를 제거한다. */
+internal fun formatWidgetMenuItem(item: String): String =
+    item.trim()
+        .replace(WIDGET_MENU_DESCRIPTION, "")
+        .replaceFirst(WIDGET_MENU_LEADING_PREFIX, "")
+        .trim()
+
 /** 위젯 크기로 본문 크기를 고정하고, 실제 메뉴가 넘치면 부분 말줄임한다. */
 fun layoutWidgetMenu(
     context: Context,
@@ -82,10 +95,10 @@ fun layoutWidgetMenu(
         menuIds.forEach { root.findViewById<TextView>(it).setTextSize(TypedValue.COMPLEX_UNIT_SP, textSizeSp) }
     }
 
-    val filtered = items.map {
-        it.replace(WIDGET_MENU_DESCRIPTION, "").substringAfter(')')
-    }.filter { it.isNotEmpty() }
-    if (filtered.isEmpty()) return WidgetMenuLayout(textSizeSp, "-")
+    val filtered = items.map(::formatWidgetMenuItem).filter { it.isNotEmpty() }
+    if (filtered.isEmpty()) {
+        return WidgetMenuLayout(textSizeSp, context.getString(R.string.widget_no_menu))
+    }
 
     if (!twoColumns) {
         return WidgetMenuLayout(
@@ -185,7 +198,7 @@ fun truncateMenuByRealLayout(
     setup: (root: View) -> Unit
 ): String {
     val filtered = items.filter { it.isNotEmpty() }
-    if (filtered.isEmpty()) return "-"
+    if (filtered.isEmpty()) return context.getString(R.string.widget_no_menu)
 
     fun fits(text: String): Boolean {
         val root = LayoutInflater.from(context).inflate(layoutResId, null)
@@ -277,7 +290,7 @@ fun truncateMenuTwoColumnsByRealLayout(
     setup: (root: View) -> Unit
 ): Pair<String, String> {
     val filtered = items.filter { it.isNotEmpty() }
-    if (filtered.isEmpty()) return "-" to ""
+    if (filtered.isEmpty()) return context.getString(R.string.widget_no_menu) to ""
 
     fun fits(left: String, right: String): Boolean {
         val root = LayoutInflater.from(context).inflate(layoutResId, null)
@@ -504,4 +517,46 @@ fun RemoteViews.bindFoodType(context: Context, tvFoodType: Int, cafeteria: Int) 
     } else {
         setViewVisibility(tvFoodType, android.view.View.GONE)
     }
+}
+
+/**
+ * AOSP Launcher3 셀 공식(70×n − 30dp)으로 위젯 dp 크기를 추정 셀 크기(예: "2x2", "4x2")로 바꾼다.
+ */
+internal fun androidWidgetCellSize(widthDp: Float, heightDp: Float): Pair<Int, Int>? {
+    if (!widthDp.isFinite() || !heightDp.isFinite() || widthDp <= 0f || heightDp <= 0f) return null
+    val widthCells = ((widthDp + 30f) / 70f).roundToInt().coerceAtLeast(1)
+    val heightCells = ((heightDp + 30f) / 70f).roundToInt().coerceAtLeast(1)
+    return widthCells to heightCells
+}
+
+internal fun androidWidgetCellSizeLabel(widthDp: Float, heightDp: Float): String? =
+    androidWidgetCellSize(widthDp, heightDp)?.let { (w, h) -> "${w}x${h}" }
+
+/**
+ * 설치된 Android 위젯들의 세로 기준 추정 셀 크기 목록(중복 제거·정렬)을 반환한다.
+ */
+@Suppress("DEPRECATION")
+fun resolveAndroidWidgetSizeLabels(context: Context): List<String> {
+    val manager = AppWidgetManager.getInstance(context)
+    val provider = ComponentName(context, BapUWidget2x2Provider::class.java)
+    val widgetIds = manager.getAppWidgetIds(provider)
+    if (widgetIds.isEmpty()) return emptyList()
+
+    val cells = mutableSetOf<Pair<Int, Int>>()
+    for (widgetId in widgetIds) {
+        val options = manager.getAppWidgetOptions(widgetId)
+        val portrait = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                ?.filter { it.width.isFinite() && it.height.isFinite() && it.width > 0f && it.height > 0f }
+                ?.minByOrNull { it.width }
+        } else null
+        val widthDp = portrait?.width
+            ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).toFloat()
+        val heightDp = portrait?.height
+            ?: options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).toFloat()
+        androidWidgetCellSize(widthDp, heightDp)?.let { cells.add(it) }
+    }
+    return cells
+        .sortedWith(compareBy<Pair<Int, Int>>({ it.first }, { it.second }))
+        .map { (w, h) -> "${w}x${h}" }
 }

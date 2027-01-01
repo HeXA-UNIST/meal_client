@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:meal_client/core/telemetry/analytics.dart';
 import 'package:meal_client/domain/meal.dart';
 import 'package:meal_client/features/info/app_info.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
@@ -8,6 +9,7 @@ import 'home_app_bar.dart';
 import 'model.dart';
 import 'nested_page_scroll.dart';
 import 'pointer_scroll_session.dart';
+import 'snowfall.dart';
 import 'week_meal_view.dart';
 
 class _MealTransitionTabController extends TabController {
@@ -45,6 +47,7 @@ class WeekMenuScaffold extends StatefulWidget {
     this.drawer,
     this.onNextWeekRequested,
     this.onPreviousWeekRequested,
+    this.analyticsScreen = AnalyticsScreen.home,
   });
 
   final DateTime mondayOfWeek;
@@ -59,6 +62,7 @@ class WeekMenuScaffold extends StatefulWidget {
   final Widget? drawer;
   final Future<void> Function()? onNextWeekRequested;
   final Future<void> Function()? onPreviousWeekRequested;
+  final AnalyticsScreen analyticsScreen;
 
   @override
   State<WeekMenuScaffold> createState() => _WeekMenuScaffoldState();
@@ -81,6 +85,7 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
   int _mealTransitionId = 0;
   int? _activeMealTransition;
   final ValueNotifier<bool> _mealTransitionActive = ValueNotifier(false);
+  final ValueNotifier<bool> _drawerOpen = ValueNotifier(false);
   bool _horizontalInputActive = false;
 
   @override
@@ -132,28 +137,63 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
         .activeInnerPosition;
   }
 
+  bool _isMealTransitionActive() => _activeMealTransition != null;
+
+  void _onHorizontalActivityChanged(bool active) {
+    _horizontalInputActive = active;
+  }
+
+  void _onMealPageChanged(int page) {
+    // 버튼으로 시작한 전환 중에는 중간 페이지(예: 점심)를
+    // 상단 버튼 상태에 반영하지 않는다.
+    if (_activeMealTransition != null) {
+      return;
+    }
+    final nextMealOfDay = MealOfDay.values[page];
+    if (_mealOfDayNotifier.value == nextMealOfDay) {
+      return;
+    }
+    // 수동 스와이프 전환은 기존처럼 즉시 버튼 상태에 반영한다.
+    // ValueNotifier 갱신으로 MealOfDaySwitchButton만 rebuild된다.
+    _mealOfDayNotifier.value = nextMealOfDay;
+  }
+
   @override
   Widget build(BuildContext context) {
+    // 840dp 경계를 넘을 때만 레이아웃을 다시 빌드해, 웹 창 크기 조절 중
+    // 비활성 탭의 keep-alive 페이지 전체가 매 픽셀마다 재빌드되지 않게 한다.
+    return _CompactWidthScope(child: Builder(builder: _buildScaffold));
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final isCompact = _CompactWidthScope.isCompactOf(context);
+    final mealTopPadding = isCompact ? 2.0 : 10.0;
 
     final dayOfWeekTabBarContent = DayOfWeekTabBar(
       tabController: _tabController,
       today: widget.today,
-      onTap: (_) =>
-          PointerScrollSession.clearWeekPull(Navigator.maybeOf(context)),
+      onTap: (index) {
+        PointerScrollSession.clearWeekPull(Navigator.maybeOf(context));
+        logUiClick(
+          UiClickTarget.dayTab,
+          screen: widget.analyticsScreen,
+          dayOfWeek: DayOfWeek.values[index],
+        );
+      },
     );
     final dayOfWeekTabBar = PreferredSize(
       preferredSize: dayOfWeekTabBarContent.preferredSize,
       child: ValueListenableBuilder<bool>(
         valueListenable: _mealTransitionActive,
         child: dayOfWeekTabBarContent,
-        builder: (context, active, child) =>
+        builder: (_, active, child) =>
             IgnorePointer(ignoring: active, child: child),
       ),
     );
     final PreferredSizeWidget? bottom;
     final Widget? flexibleSpace;
-    if (MediaQuery.sizeOf(context).width >= 840) {
+    if (!isCompact) {
       flexibleSpace = SafeArea(
         child: Center(child: SizedBox(width: 420, child: dayOfWeekTabBar)),
       );
@@ -165,7 +205,7 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
 
     final colorScheme = Theme.of(context).colorScheme;
 
-    Widget body = _buildBody(l10n);
+    Widget body = _buildBody(l10n, mealTopPadding);
     final bannerText = widget.bannerText;
     if (bannerText != null) {
       body = Column(
@@ -176,7 +216,7 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
       );
     }
 
-    return Actions(
+    final scaffold = Actions(
       actions: <Type, Action<Intent>>{
         ScrollIntent: _ActiveMealScrollAction(
           isDrawerOpen: () => _scaffoldKey.currentState?.isDrawerOpen ?? false,
@@ -195,71 +235,116 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
         child: Scaffold(
           key: _scaffoldKey,
           drawer: widget.drawer,
-          appBar: AppBar(
-            toolbarHeight: 52,
-            titleSpacing: 0,
-            centerTitle: false,
-            title: AnimatedDateTitle(
-              tabController: _tabController,
-              mondayOfWeek: widget.mondayOfWeek,
-            ),
-            actions: [
-              ValueListenableBuilder<MealOfDay>(
-                valueListenable: _mealOfDayNotifier,
-                builder: (context, mealOfDay, _) {
-                  final (label, icon) = switch (mealOfDay) {
-                    MealOfDay.breakfast => (l10n.breakfast, Icons.sunny),
-                    MealOfDay.lunch => (l10n.lunch, Icons.restaurant),
-                    MealOfDay.dinner => (l10n.dinner, Icons.nightlight),
-                  };
-                  return MealOfDaySwitchButton(
-                    onPressed: () async {
-                      if (_horizontalInputActive ||
-                          _tabController.indexIsChanging) {
-                        return;
-                      }
-                      // _mealOfDayNotifier.value를 직접 읽어 연속 탭 시에도
-                      // 클로저에 캡처된 mealOfDay가 아닌 최신 상태를 사용한다.
-                      final nextMeal = _mealOfDayNotifier.value.next;
-                      // 버튼은 누르자마자 다음 식사 상태로 바꿔 즉각적인 반응을 준다.
-                      _mealOfDayNotifier.value = nextMeal;
-                      final transitionId = ++_mealTransitionId;
-                      _activeMealTransition = transitionId;
-                      _mealTransitionActive.value = true;
-
-                      try {
-                        await _mealOfDayPageControllerGroup.animateToPage(
-                          nextMeal.index,
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeOutCubic,
-                          // 현재 선택된 요일 탭만 애니메이션 처리
-                          activeIndex: _model.dayOfWeek.index,
-                        );
-                      } finally {
-                        if (_activeMealTransition == transitionId) {
-                          _activeMealTransition = null;
-                          if (mounted) _mealTransitionActive.value = false;
-                        }
-                      }
-                    },
-                    label: label,
-                    icon: icon,
-                  );
+          onDrawerChanged: widget.drawer == null
+              ? null
+              : (isOpened) {
+                  _drawerOpen.value = isOpened;
                 },
+          appBar: SnowfallAppBarOverlay(
+            appBar: AppBar(
+              toolbarHeight: 52,
+              titleSpacing: 0,
+              centerTitle: false,
+              title: AnimatedDateTitle(
+                tabController: _tabController,
+                mondayOfWeek: widget.mondayOfWeek,
               ),
-            ],
-            actionsPadding: const EdgeInsets.only(right: 8),
-            backgroundColor: colorScheme.surface,
-            bottom: bottom,
-            flexibleSpace: flexibleSpace,
+              actions: [
+                RepaintBoundary(
+                  child: ValueListenableBuilder<MealOfDay>(
+                    valueListenable: _mealOfDayNotifier,
+                    builder: (_, mealOfDay, _) {
+                      final (label, icon) = switch (mealOfDay) {
+                        .breakfast => (l10n.breakfast, Icons.sunny),
+                        .lunch => (l10n.lunch, Icons.restaurant),
+                        .dinner => (l10n.dinner, Icons.nightlight),
+                      };
+                      final nextLabel = switch (mealOfDay.next) {
+                        .breakfast => l10n.breakfast,
+                        .lunch => l10n.lunch,
+                        .dinner => l10n.dinner,
+                      };
+                      return MealOfDaySwitchButton(
+                        onPressed: () async {
+                          if (_horizontalInputActive ||
+                              _tabController.indexIsChanging) {
+                            return;
+                          }
+                          // _mealOfDayNotifier.value를 직접 읽어 연속 탭 시에도
+                          // 클로저에 캡처된 mealOfDay가 아닌 최신 상태를 사용한다.
+                          final nextMeal = _mealOfDayNotifier.value.next;
+                          logUiClick(
+                            UiClickTarget.mealSwitch,
+                            screen: widget.analyticsScreen,
+                            mealOfDay: nextMeal,
+                          );
+                          // 버튼은 누르자마자 다음 식사 상태로 바꿔 즉각적인 반응을 준다.
+                          _mealOfDayNotifier.value = nextMeal;
+                          final transitionId = ++_mealTransitionId;
+                          _activeMealTransition = transitionId;
+                          _mealTransitionActive.value = true;
+
+                          try {
+                            await _mealOfDayPageControllerGroup.animateToPage(
+                              nextMeal.index,
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeOutCubic,
+                              // 현재 선택된 요일 탭만 애니메이션 처리
+                              activeIndex: _model.dayOfWeek.index,
+                            );
+                          } finally {
+                            if (_activeMealTransition == transitionId) {
+                              _activeMealTransition = null;
+                              if (mounted) _mealTransitionActive.value = false;
+                            }
+                          }
+                        },
+                        label: label,
+                        icon: icon,
+                        semanticsHint: l10n.switchMealHint(nextLabel),
+                      );
+                    },
+                  ),
+                ),
+              ],
+              actionsPadding: const EdgeInsets.only(right: 8),
+              // 상위 AppBarTheme(예: SnowfallScene)이 배경을 지정하면 따른다.
+              backgroundColor:
+                  AppBarTheme.of(context).backgroundColor ??
+                  colorScheme.surface,
+              bottom: bottom,
+              flexibleSpace: flexibleSpace,
+            ),
           ),
-          body: body,
+          body: SnowfallOverlay(child: body),
         ),
+      ),
+    );
+
+    if (widget.drawer == null) {
+      return scaffold;
+    }
+
+    // Flutter의 LocalHistoryRoute.addLocalHistoryEntry는 NavigationNotification을
+    // 발송하지 않아, Android Predictive Back 환경에서 루트 화면의 Drawer가 열린 채
+    // 뒤로가기를 누르면 드로어가 닫히지 않고 앱이 종료된다(flutter/flutter#183304).
+    // 드로어 열림 상태만 PopScope에 연결해 본문 리빌드 없이 프레임워크 뒤로가기 처리 여부를 동기화한다.
+    return ValueListenableBuilder<bool>(
+      valueListenable: _drawerOpen,
+      child: scaffold,
+      builder: (_, isDrawerOpen, child) => PopScope(
+        canPop: !isDrawerOpen,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) {
+            _scaffoldKey.currentState?.closeDrawer();
+          }
+        },
+        child: child!,
       ),
     );
   }
 
-  Widget _buildBody(AppLocalizations l10n) {
+  Widget _buildBody(AppLocalizations l10n, double mealTopPadding) {
     final cachedMealFuture = widget.cachedMealFuture;
 
     if (cachedMealFuture == null) {
@@ -268,12 +353,16 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
         builder: (context, snapshot) {
           final theme = Theme.of(context);
           if (snapshot.hasData) {
-            return _buildTabBarView(snapshot.data!);
+            return _buildTabBarView(snapshot.data!, mealTopPadding);
           } else if (snapshot.hasError) {
             return Center(
-              child: Text(
-                l10n.cannotLoadMeal,
-                style: theme.textTheme.titleMedium,
+              child: Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  l10n.cannotLoadMeal,
+                  style: theme.textTheme.titleMedium,
+                ),
               ),
             );
           } else {
@@ -301,12 +390,13 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
         if (cacheSnapshot.hasData || cacheSnapshot.hasError) {
           return FutureBuilder<WeekMeal>(
             future: widget.mealFuture,
-            builder: (context, downloadSnapshot) {
+            builder: (_, downloadSnapshot) {
               if (downloadSnapshot.hasData || cacheSnapshot.hasData) {
                 return _buildTabBarView(
                   downloadSnapshot.hasData
                       ? downloadSnapshot.data!
                       : cacheSnapshot.data!,
+                  mealTopPadding,
                 );
               } else if (!cacheSnapshot.hasError ||
                   !downloadSnapshot.hasError) {
@@ -323,9 +413,13 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
                 );
               } else {
                 return Center(
-                  child: Text(
-                    l10n.cannotLoadMeal,
-                    style: theme.textTheme.titleMedium,
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Text(
+                      l10n.cannotLoadMeal,
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ),
                 );
               }
@@ -348,12 +442,10 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
     );
   }
 
-  Widget _buildTabBarView(WeekMeal weekMeal) {
+  Widget _buildTabBarView(WeekMeal weekMeal, double mealTopPadding) {
     return WeekMealTabBarView(
-      isMealTransitionActive: () => _activeMealTransition != null,
-      onHorizontalActivityChanged: (active) {
-        _horizontalInputActive = active;
-      },
+      isMealTransitionActive: _isMealTransitionActive,
+      onHorizontalActivityChanged: _onHorizontalActivityChanged,
       onNextWeekRequested: widget.onNextWeekRequested,
       onPreviousWeekRequested: widget.onPreviousWeekRequested,
       pageCount: MealOfDay.values.length,
@@ -362,22 +454,18 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
       pageControllerGroup: _mealOfDayPageControllerGroup,
       appInfo: widget.appInfo,
       mondayOfWeek: widget.mondayOfWeek,
+      topPadding: mealTopPadding,
       currentKstDateTime: widget.currentKstDateTime,
-      onPageChanged: (page) {
-        // 버튼으로 시작한 전환 중에는 중간 페이지(예: 점심)를
-        // 상단 버튼 상태에 반영하지 않는다.
-        if (_activeMealTransition != null) {
-          return;
-        }
-        final nextMealOfDay = MealOfDay.values[page];
-        if (_mealOfDayNotifier.value == nextMealOfDay) {
-          return;
-        }
-        // 수동 스와이프 전환은 기존처럼 즉시 버튼 상태에 반영한다.
-        // ValueNotifier 갱신으로 MealOfDaySwitchButton만 rebuild된다.
-        _mealOfDayNotifier.value = nextMealOfDay;
-      },
+      onPageChanged: _onMealPageChanged,
     );
+  }
+
+  @override
+  void didUpdateWidget(WeekMenuScaffold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.drawer == null && _drawerOpen.value) {
+      _drawerOpen.value = false;
+    }
   }
 
   @override
@@ -386,6 +474,7 @@ class _WeekMenuScaffoldState extends State<WeekMenuScaffold>
     _mealOfDayPageControllerGroup.dispose();
     _mealOfDayNotifier.dispose();
     _mealTransitionActive.dispose();
+    _drawerOpen.dispose();
     super.dispose();
   }
 }
@@ -460,6 +549,38 @@ class _ActiveMealScrollAction extends ScrollAction {
   }
 }
 
+class _CompactWidthScope extends StatelessWidget {
+  const _CompactWidthScope({required this.child});
+
+  static const _breakpoint = 840.0;
+
+  final Widget child;
+
+  static bool isCompactOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<_CompactWidthData>()!
+        .isCompact;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _CompactWidthData(
+      isCompact: MediaQuery.sizeOf(context).width < _breakpoint,
+      child: child,
+    );
+  }
+}
+
+class _CompactWidthData extends InheritedWidget {
+  const _CompactWidthData({required this.isCompact, required super.child});
+
+  final bool isCompact;
+
+  @override
+  bool updateShouldNotify(_CompactWidthData oldWidget) =>
+      isCompact != oldWidget.isCompact;
+}
+
 class _PreviewBanner extends StatelessWidget {
   const _PreviewBanner({required this.text});
 
@@ -474,9 +595,9 @@ class _PreviewBanner extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Text(
         text,
-        textAlign: TextAlign.center,
+        textAlign: .center,
         style: TextStyle(
-          fontWeight: FontWeight.w700,
+          fontWeight: .w700,
           color: colorScheme.onPrimaryContainer,
         ),
       ),

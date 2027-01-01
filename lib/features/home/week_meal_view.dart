@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +26,7 @@ class WeekMealTabBarView extends StatefulWidget {
     required this.onPageChanged,
     required this.appInfo,
     required this.mondayOfWeek,
+    this.topPadding,
     this.currentKstDateTime,
     this.onNextWeekRequested,
     this.onPreviousWeekRequested,
@@ -39,6 +41,7 @@ class WeekMealTabBarView extends StatefulWidget {
   final void Function(int) onPageChanged;
   final Future<AppInfo> appInfo;
   final DateTime mondayOfWeek;
+  final double? topPadding;
   final DateTime? currentKstDateTime;
   final Future<void> Function()? onNextWeekRequested;
   final Future<void> Function()? onPreviousWeekRequested;
@@ -56,10 +59,17 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
   final _horizontalMotion = ResistantPageMotion();
   final _pointerSession = PointerScrollSession();
   final _edgeDistance = ValueNotifier<double>(0);
+  // 21개 페이지마다 FutureBuilder를 따로 두면 새로 열리는 페이지마다
+  // data==null로 한 번, 완료 직후 한 번씩 두 번 빌드된다.
+  // 상위에서 한 번만 해석해 공유하면 이후 페이지 진입은 첫 프레임에 끝난다.
+  final _resolvedAppInfo = ValueNotifier<AppInfo?>(null);
+  late Future<AppInfo> _appInfoFuture;
   late final AnimationController _edgeReturn;
 
   ScrollPosition? _horizontalPosition;
   ScrollPosition? _trackedHorizontalPosition;
+  ScrollPosition? _cachedWheelPosition;
+  WheelScrollTarget? _cachedWheelTarget;
   bool _horizontalActivity = false;
   bool _horizontalPointerScrolling = false;
   bool _horizontalTouchDragging = false;
@@ -70,9 +80,19 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
   double _edgeDirection = 1;
   bool _weekRequestInProgress = false;
 
+  void _bindAppInfo(Future<AppInfo> future) {
+    _appInfoFuture = future;
+    future.then<void>((info) {
+      if (mounted && _appInfoFuture == future) {
+        _resolvedAppInfo.value = info;
+      }
+    }, onError: (Object _, StackTrace _) {});
+  }
+
   @override
   void initState() {
     super.initState();
+    _bindAppInfo(widget.appInfo);
     _edgeReturn = AnimationController.unbounded(vsync: this)
       ..addListener(() {
         _edgeDistance.value = _edgeReturn.value
@@ -158,14 +178,26 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
       _edgeDistance.value = 0;
     } else if (_edgeDistance.value > 0) {
       // 손을 놓은 위치와 속도에서 스크롤용 스프링으로 복귀한다.
-      _edgeReturn.animateWith(
-        ScrollSpringSimulation(
-          const ScrollPhysics().spring,
-          _edgeDistance.value,
-          0,
-          edgeVelocity,
-        ),
-      );
+      // Flutter 스크롤 종료 기준(1 물리 픽셀 미만)을 사용해 눈에 보이지 않는
+      // 잔여 감쇠 구간 동안 ticker와 게이지가 오래 남지 않도록 한다.
+      final tolerance = position != null
+          ? const ScrollPhysics().toleranceFor(position)
+          : Tolerance.defaultTolerance;
+      _edgeReturn
+          .animateWith(
+            ScrollSpringSimulation(
+              const ScrollPhysics().spring,
+              _edgeDistance.value,
+              0,
+              edgeVelocity,
+              tolerance: tolerance,
+            ),
+          )
+          .then<void>((_) {
+            if (mounted && _horizontalPosition == null) {
+              _edgeDistance.value = 0;
+            }
+          });
     }
     if (changeWeek && onWeekRequested != null) {
       unawaited(_changeWeek(onWeekRequested));
@@ -189,6 +221,26 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
     bool touch = false,
     bool allowWeekBoundary = true,
   }) {
+    // 인접 요일이 화면에 들어오기 직전 현재 끼니와 맞춰 첫 프레임 깜빡임을 막는다.
+    // 가로 정렬 도중 캐치하면 tabController.index가 아직 이전 요일일 수 있으므로
+    // 실제 스크롤 위치(floor/ceil) 주변까지 함께 동기화한다.
+    final tabIndex = widget.tabController.index;
+    if (position.hasPixels &&
+        position.hasViewportDimension &&
+        position.viewportDimension > 0) {
+      final page = position.pixels / position.viewportDimension;
+      final floor = page.floor().clamp(0, widget.tabController.length - 1);
+      final ceil = page.ceil().clamp(0, widget.tabController.length - 1);
+      widget.pageControllerGroup.syncSiblingsAround(floor);
+      if (ceil != floor) {
+        widget.pageControllerGroup.syncSiblingsAround(ceil);
+      }
+      if (tabIndex != floor && tabIndex != ceil) {
+        widget.pageControllerGroup.syncSiblingsAround(tabIndex);
+      }
+    } else {
+      widget.pageControllerGroup.syncSiblingsAround(tabIndex);
+    }
     // 경계로 정렬 중인 새 터치는 첫 입력의 방향을 확인한 뒤 진입을 허용한다.
     double? settlingEdgeDirection;
     final releasedPixels = _touchReleasePixels;
@@ -350,7 +402,11 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
           .wheelTarget;
     }
     if (position == null || !position.hasPixels) return null;
-    return WheelScrollTarget(
+    if (_cachedWheelPosition == position && _cachedWheelTarget != null) {
+      return _cachedWheelTarget;
+    }
+    _cachedWheelPosition = position;
+    return _cachedWheelTarget = WheelScrollTarget(
       motion: _horizontalMotion,
       move: (details, allowWeekBoundary) {
         if (_horizontalPosition != position) {
@@ -380,6 +436,9 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
   @override
   void didUpdateWidget(WeekMealTabBarView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.appInfo != widget.appInfo) {
+      _bindAppInfo(widget.appInfo);
+    }
     if (oldWidget.tabController != widget.tabController ||
         oldWidget.pageControllerGroup != widget.pageControllerGroup ||
         oldWidget.mondayOfWeek != widget.mondayOfWeek) {
@@ -402,6 +461,7 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
     _pointerSession.reset();
     _edgeReturn.dispose();
     _edgeDistance.dispose();
+    _resolvedAppInfo.dispose();
     widget.tabController.removeListener(_onTabChanged);
     super.dispose();
   }
@@ -409,17 +469,21 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final mondayDateOnly = DateUtils.dateOnly(widget.mondayOfWeek);
     // 먼 요일 탭의 비인접 전환은 TabBarView에 맡기고 본문 입력만 직접 조정한다.
     // TabBarView 기본 물리처럼 ClampingScrollPhysics를 유지해 경계 밖에서
     // TabBar 인디케이터가 반대 방향으로 튀지 않도록 한다.
-    final pages = TabBarView(
+    Widget pages = TabBarView(
       controller: widget.tabController,
       physics: const NeverScrollableScrollPhysics(
         parent: ClampingScrollPhysics(),
       ),
-      children: List.generate(
-        widget.tabController.length,
-        (tabIndex) => NestedPageScrollView(
+      children: List.generate(widget.tabController.length, (tabIndex) {
+        final targetDate = mondayDateOnly.add(Duration(days: tabIndex));
+        final dayMeal = widget.weekMeal.fromDayOfWeek(
+          DayOfWeek.values[tabIndex],
+        );
+        return NestedPageScrollView(
           pointerSession: _pointerSession,
           isHorizontalInputActive: () => _horizontalPosition != null,
           wheelTargetFor: _wheelTargetFor,
@@ -436,57 +500,83 @@ class _WeekMealTabBarViewState extends State<WeekMealTabBarView>
               widget.onPageChanged(page);
             }
           },
-          builder: (context, pageIndex) => MealPageGrid(
-            meal: widget.weekMeal
-                .fromDayOfWeek(DayOfWeek.values[tabIndex])
-                .fromMealOfDay(MealOfDay.values[pageIndex]),
+          builder: (_, pageIndex) => MealPageGrid(
+            meal: dayMeal.fromMealOfDay(MealOfDay.values[pageIndex]),
             mealOfDay: MealOfDay.values[pageIndex],
-            targetDate: DateUtils.dateOnly(widget.mondayOfWeek)
-                .add(Duration(days: tabIndex)),
-            appInfo: widget.appInfo,
+            targetDate: targetDate,
+            resolvedAppInfo: _resolvedAppInfo,
+            topPadding: widget.topPadding,
             currentKstDateTime: widget.currentKstDateTime,
           ),
-        ),
-        growable: false,
-      ),
+        );
+      }, growable: false),
     );
-    return ValueListenableBuilder<double>(
-      valueListenable: _edgeDistance,
-      child: pages,
-      builder: (context, distance, child) {
-        final progress = (distance / _weekBoundaryDistance).clamp(0.0, 1.0);
-        final offset = distance / (1 + distance / 80);
-        final direction = Directionality.of(context) == TextDirection.rtl
-            ? 1.0
-            : -1.0;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            if (distance > 0)
-              Align(
-                alignment: _edgeDirection > 0
-                    ? AlignmentDirectional.centerEnd
-                    : AlignmentDirectional.centerStart,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Semantics(
-                    label: _edgeDirection > 0
-                        ? l10n.nextWeekPreview
-                        : MaterialLocalizations.of(context).backButtonTooltip,
-                    child: SizedBox.square(
-                      dimension: 28,
-                      child: CircularProgressIndicator(value: progress),
+    if (kIsWeb) {
+      // 7개 요일 뷰마다 MediaQuery를 중복 감싸지 않고 본문 루트에서 한 번만 적용한다.
+      pages = _WebTouchSlop(child: pages);
+    }
+    // 주 경계 당김 시 Transform.translate가 본문 전체를 다시 기록하지 않도록
+    // TabBarView를 별도 합성 레이어로 분리한다.
+    final isolatedPages = RepaintBoundary(child: pages);
+    return RepaintBoundary(
+      child: ValueListenableBuilder<double>(
+        valueListenable: _edgeDistance,
+        child: isolatedPages,
+        builder: (context, distance, child) {
+          final progress = (distance / _weekBoundaryDistance).clamp(0.0, 1.0);
+          final offset = distance / (1 + distance / 80);
+          final direction = Directionality.of(context) == TextDirection.rtl
+              ? 1.0
+              : -1.0;
+          return Stack(
+            fit: .expand,
+            children: [
+              if (distance > 0)
+                Align(
+                  alignment: _edgeDirection > 0
+                      ? AlignmentDirectional.centerEnd
+                      : AlignmentDirectional.centerStart,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: RepaintBoundary(
+                      child: Semantics(
+                        label: _edgeDirection > 0
+                            ? l10n.nextWeekPreview
+                            : MaterialLocalizations.of(context)
+                                  .backButtonTooltip,
+                        child: SizedBox.square(
+                          dimension: 28,
+                          child: CircularProgressIndicator(value: progress),
+                        ),
+                      ),
                     ),
                   ),
                 ),
+              Transform.translate(
+                offset: Offset(direction * _edgeDirection * offset, 0),
+                child: child,
               ),
-            Transform.translate(
-              offset: Offset(direction * _edgeDirection * offset, 0),
-              child: child,
-            ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _WebTouchSlop extends StatelessWidget {
+  const _WebTouchSlop({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    // 웹에서 천천히 밀 때 식단이 손가락을 조금 더 일찍 따라오도록 한다.
+    return MediaQuery(
+      data: MediaQuery.of(
+        context,
+      ).copyWith(gestureSettings: const DeviceGestureSettings(touchSlop: 12)),
+      child: child,
     );
   }
 }

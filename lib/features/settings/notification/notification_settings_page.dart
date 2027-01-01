@@ -14,7 +14,7 @@ import '../bapu_settings.dart';
 import 'notification_settings.dart' show DormMenuType, NotificationSettings;
 import 'exact_alarm_permission_notice.dart';
 
-const _selectedCafeteriaChipLabelStyle = TextStyle(fontWeight: FontWeight.w600);
+const _selectedCafeteriaChipLabelStyle = TextStyle(fontWeight: .w600);
 
 /// 식단 알림(키워드·시간대·요일·대상 식당) 전용 설정 페이지.
 class MealNotificationPage extends StatefulWidget {
@@ -108,15 +108,15 @@ class _MealNotificationPageState extends State<MealNotificationPage> {
 
   String _cafeteriaName(AppLocalizations l10n, Cafeteria cafeteria) =>
       switch (cafeteria) {
-        Cafeteria.dormitory => l10n.dormitoryCafeteria,
-        Cafeteria.student => l10n.studentCafeteria,
-        Cafeteria.faculty => l10n.facultyCafeteria,
+        .dormitory => l10n.dormitoryCafeteria,
+        .student => l10n.studentCafeteria,
+        .faculty => l10n.facultyCafeteria,
       };
 
   String _dormMenuTypeName(AppLocalizations l10n, DormMenuType type) =>
       switch (type) {
-        DormMenuType.korean => l10n.menuKorean,
-        DormMenuType.halal => l10n.menuHalal,
+        .korean => l10n.menuKorean,
+        .halal => l10n.menuHalal,
       };
 
   // SwitchListTile.onChanged에 async 람다를 사용할 수 없어 별도 메서드로 분리.
@@ -191,16 +191,20 @@ class _MealNotificationPageState extends State<MealNotificationPage> {
           // 정렬되도록 SwitchListTile 대신 같은 contentPadding의 ListTile +
           // Switch를 직접 사용한다. SwitchListTile은 내부적으로 다른 여백을
           // 가지고 있어 그대로는 정렬이 맞지 않는다.
-          ListTile(
-            contentPadding: const EdgeInsets.fromLTRB(16, 4, 24, 4),
-            title: Text(l10n.mealNotifications),
-            subtitle: Text(l10n.notificationDescription),
-            trailing: _platformSwitch(
-              context,
-              value: notification.enabled,
-              onChanged: _handleNotificationToggle,
+          MergeSemantics(
+            child: ListTile(
+              contentPadding: const EdgeInsets.fromLTRB(16, 4, 24, 4),
+              title: Text(l10n.mealNotifications),
+              subtitle: Text(l10n.notificationDescription),
+              trailing: ExcludeFocus(
+                child: _platformSwitch(
+                  context,
+                  value: notification.enabled,
+                  onChanged: _handleNotificationToggle,
+                ),
+              ),
+              onTap: () => _handleNotificationToggle(!notification.enabled),
             ),
-            onTap: () => _handleNotificationToggle(!notification.enabled),
           ),
           // 알림을 켜지 않은 상태(설치 직후 등)에서는 권한이 없는 게 정상이므로
           // 별도 안내를 띄우지 않는다. 권한 거부는 토글 시 SnackBar로 안내한다.
@@ -213,7 +217,11 @@ class _MealNotificationPageState extends State<MealNotificationPage> {
             ListTile(
               contentPadding: const EdgeInsets.fromLTRB(16, 0, 24, 4),
               leading: const Icon(Icons.notifications_off_outlined),
-              title: Text(l10n.notificationPermissionUnavailable),
+              title: Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(l10n.notificationPermissionUnavailable),
+              ),
               trailing: TextButton(
                 onPressed: _openNotificationSettings,
                 child: Text(l10n.openSystemAppSettings),
@@ -223,7 +231,11 @@ class _MealNotificationPageState extends State<MealNotificationPage> {
             ListTile(
               contentPadding: const EdgeInsets.fromLTRB(16, 0, 24, 4),
               leading: const Icon(Icons.sync_problem_outlined),
-              title: Text(l10n.notificationSyncFailed),
+              title: Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(l10n.notificationSyncFailed),
+              ),
               trailing: TextButton(
                 onPressed: () => unawaited(
                   context.read<BapuSettings>().retryNotificationSync(),
@@ -245,10 +257,14 @@ class _MealNotificationPageState extends State<MealNotificationPage> {
               if (notification.enabled && notification.activePeriods.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: Text(
-                    l10n.notificationTimeSelectionRequired,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.error,
+                  child: Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Text(
+                      l10n.notificationTimeSelectionRequired,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
                     ),
                   ),
                 ),
@@ -396,7 +412,7 @@ class _MealNotificationPageState extends State<MealNotificationPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                    crossAxisAlignment: .center,
                     children: [
                       Expanded(
                         child: TextField(
@@ -464,13 +480,13 @@ const List<DayOfWeek> _notificationDayOrder = [
 ];
 
 String _dayLabel(AppLocalizations l10n, DayOfWeek day) => switch (day) {
-  DayOfWeek.mon => l10n.mon,
-  DayOfWeek.tue => l10n.tue,
-  DayOfWeek.wed => l10n.wed,
-  DayOfWeek.thu => l10n.thu,
-  DayOfWeek.fri => l10n.fri,
-  DayOfWeek.sat => l10n.sat,
-  DayOfWeek.sun => l10n.sun,
+  .mon => l10n.mon,
+  .tue => l10n.tue,
+  .wed => l10n.wed,
+  .thu => l10n.thu,
+  .fri => l10n.fri,
+  .sat => l10n.sat,
+  .sun => l10n.sun,
 };
 
 Widget _platformSwitch(
@@ -510,13 +526,16 @@ class _SubGroupLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: Text(
-          label,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: enabled
-                ? theme.colorScheme.onSurfaceVariant
-                : theme.disabledColor,
-            fontWeight: FontWeight.w600,
+        child: Semantics(
+          header: true,
+          child: Text(
+            label,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: enabled
+                  ? theme.colorScheme.onSurfaceVariant
+                  : theme.disabledColor,
+              fontWeight: .w600,
+            ),
           ),
         ),
       ),
@@ -574,7 +593,7 @@ class _DayToggle extends StatelessWidget {
               height: diameter,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
+                shape: .circle,
                 color: fillColor,
                 border: Border.all(color: borderColor),
               ),
@@ -582,7 +601,7 @@ class _DayToggle extends StatelessWidget {
                 label,
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: labelColor,
-                  fontWeight: selected ? FontWeight.bold : FontWeight.w500,
+                  fontWeight: selected ? .bold : .w500,
                 ),
               ),
             ),
@@ -602,10 +621,10 @@ class _PeriodAlertRow extends StatelessWidget {
   final bool sectionEnabled;
 
   String _label(AppLocalizations l10n) => switch (period) {
-    MealNotificationPeriod.morning => l10n.breakfast,
-    MealNotificationPeriod.lunch => l10n.lunch,
-    MealNotificationPeriod.dinner => l10n.dinner,
-    MealNotificationPeriod.night => l10n.notificationPeriodNight,
+    .morning => l10n.breakfast,
+    .lunch => l10n.lunch,
+    .dinner => l10n.dinner,
+    .night => l10n.notificationPeriodNight,
   };
 
   String _formatTime(TimeOfDay t) =>
@@ -641,46 +660,59 @@ class _PeriodAlertRow extends StatelessWidget {
           const Spacer(),
           // ThemeData.copyWith는 60개가 넘는 필드를 복사한다. DropdownButton이
           // focusColor를 직접 받으므로 Theme 래퍼 없이 같은 결과를 낸다.
-          DropdownButton<TimeOfDay>(
-            focusColor: theme.colorScheme.onSurface.withValues(alpha: 0.08),
-            value: periodEnabled ? displayTime : null,
-            borderRadius: BorderRadius.circular(8),
-            elevation: 2,
-            dropdownColor: theme.colorScheme.surfaceContainer,
-            underline: const SizedBox(),
-            style: theme.textTheme.bodyLarge?.copyWith(
-              color: theme.colorScheme.onSurface,
+          Semantics(
+            container: true,
+            enabled: sectionEnabled && periodEnabled,
+            label: l10n.notificationPeriodTimeLabel(_label(l10n)),
+            child: DropdownButton<TimeOfDay>(
+              focusColor: theme.colorScheme.onSurface.withValues(alpha: 0.08),
+              value: periodEnabled ? displayTime : null,
+              borderRadius: BorderRadius.circular(8),
+              elevation: 2,
+              dropdownColor: theme.colorScheme.surfaceContainer,
+              underline: const SizedBox(),
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+              disabledHint: Text(
+                _formatTime(displayTime),
+                style: TextStyle(color: theme.disabledColor),
+              ),
+              onChanged: sectionEnabled && periodEnabled
+                  ? (slot) {
+                      if (slot == null) return;
+                      context.read<BapuSettings>().setPeriodAlertTime(
+                        period,
+                        slot,
+                      );
+                    }
+                  : null,
+              items: [
+                for (final slot in period.allSlots)
+                  DropdownMenuItem(value: slot, child: Text(_formatTime(slot))),
+              ],
             ),
-            disabledHint: Text(
-              _formatTime(displayTime),
-              style: TextStyle(color: theme.disabledColor),
-            ),
-            onChanged: sectionEnabled && periodEnabled
-                ? (slot) {
-                    if (slot == null) return;
-                    context.read<BapuSettings>().setPeriodAlertTime(
-                      period,
-                      slot,
-                    );
-                  }
-                : null,
-            items: [
-              for (final slot in period.allSlots)
-                DropdownMenuItem(value: slot, child: Text(_formatTime(slot))),
-            ],
           ),
         ],
       ),
-      trailing: _platformSwitch(
-        context,
-        value: periodEnabled,
-        onChanged: sectionEnabled
-            ? (v) {
-                // 켤 때는 마지막으로 선택했던 시각(없으면 기본 슬롯)으로 복원한다.
-                final next = v ? displayTime : null;
-                context.read<BapuSettings>().setPeriodAlertTime(period, next);
-              }
-            : null,
+      trailing: MergeSemantics(
+        child: Semantics(
+          label: _label(l10n),
+          child: _platformSwitch(
+            context,
+            value: periodEnabled,
+            onChanged: sectionEnabled
+                ? (v) {
+                    // 켤 때는 마지막으로 선택했던 시각(없으면 기본 슬롯)으로 복원한다.
+                    final next = v ? displayTime : null;
+                    context.read<BapuSettings>().setPeriodAlertTime(
+                      period,
+                      next,
+                    );
+                  }
+                : null,
+          ),
+        ),
       ),
     );
   }

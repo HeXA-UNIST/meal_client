@@ -130,7 +130,7 @@ class ResistantPageMotion {
   ) {
     _drag ??= position.drag(
       DragStartDetails(
-        kind: PointerDeviceKind.trackpad,
+        kind: .trackpad,
         sourceTimeStamp: details.sourceTimeStamp,
         globalPosition: details.globalPosition,
         localPosition: details.localPosition,
@@ -254,6 +254,9 @@ class ResistantPageMotion {
         .clamp(position.minScrollExtent, position.maxScrollExtent)
         .toDouble();
     final offset = pixels - position.pixels;
+    if (offset == 0 && _distance == 0 && _drag == null) {
+      return;
+    }
     _updateDrag(position, details, reversed ? offset : -offset);
     if (shouldCommitWheel(details.kind, input, _distance)) {
       _commit(target, details.sourceTimeStamp);
@@ -306,7 +309,20 @@ class ResistantPageMotion {
   }
 
   void alignWheel(ScrollPosition position, double page) {
-    final pixels = page * position.viewportDimension;
+    final pixels = (page * position.viewportDimension)
+        .clamp(position.minScrollExtent, position.maxScrollExtent)
+        .toDouble();
+    if ((position.pixels - pixels).abs() < 0.01) {
+      if (position.pixels != pixels) {
+        // 경계 조기 반환으로 Idle/Hold 상태일 때도 활동 불변량을 깨지 않고 정렬한다.
+        position.jumpTo(pixels);
+      } else if (position.isScrollingNotifier.value) {
+        (position as ScrollActivityDelegate).goIdle();
+      }
+      _stopTracking();
+      _drag = null;
+      return;
+    }
     // 기본 animateTo는 자식의 포인터 입력을 막으므로 관성 입력과 반전을
     // 계속 받을 수 있는 동일한 Flutter 애니메이션 활동을 사용한다.
     position.beginActivity(

@@ -7,7 +7,8 @@ import 'meal_notification_period.dart';
 typedef MealNotificationContent = ({int id, String title, String body});
 typedef _NotificationMealGroup = ({int id, List<Meal> meals});
 
-final _menuDescription = RegExp(r' +\([^()]*\)');
+final _menuDescription = RegExp(r'(?: +\([^()]*\))+$');
+final _menuLeadingPrefix = RegExp(r'^[^()]+\)(?=\s*\S)');
 
 /// 선택된 식당의 전체 메뉴 또는 Debug 키워드 매칭 결과를 알림 콘텐츠로 만든다.
 List<MealNotificationContent> buildMealNotificationContents({
@@ -28,6 +29,9 @@ List<MealNotificationContent> buildMealNotificationContents({
       cafeteria: cafeteria,
     );
     for (final meal in meals) {
+      // 휴무로 판정된 끼니의 메뉴는 휴무 문구라 알림을 보내지 않는다. 키워드
+      // 매칭에도 쓰지 않으며, 이미 예약된 알림은 배치에서 빠져 재조정 때 취소된다.
+      if (meal.isClosed) continue;
       final String label;
       final int notificationId;
       if (cafeteria == Cafeteria.dormitory) {
@@ -51,14 +55,14 @@ List<MealNotificationContent> buildMealNotificationContents({
         }
       } else {
         label = switch (cafeteria) {
-          Cafeteria.dormitory => l10n.dormitoryCafeteria, // unreachable
-          Cafeteria.student => l10n.studentCafeteria,
-          Cafeteria.faculty => l10n.facultyCafeteria,
+          .dormitory => l10n.dormitoryCafeteria, // unreachable
+          .student => l10n.studentCafeteria,
+          .faculty => l10n.facultyCafeteria,
         };
         notificationId = switch (cafeteria) {
-          Cafeteria.dormitory => 0, // unreachable
-          Cafeteria.student => 3,
-          Cafeteria.faculty => 4,
+          .dormitory => 0, // unreachable
+          .student => 3,
+          .faculty => 4,
         };
       }
       mealsByLabel
@@ -126,10 +130,14 @@ Iterable<String> _notificationMenuItems(Meal meal, String languageCode) => meal
     .sections
     .where((section) => section.type != MealSectionType.salad)
     .expand((section) => section.menu)
-    .map((item) {
-      final text = item.textFor(languageCode).replaceAll(_menuDescription, '');
-      return text.substring(text.indexOf(')') + 1).trim();
-    })
+    .map(
+      (item) => item
+          .textFor(languageCode)
+          .trim()
+          .replaceAll(_menuDescription, '')
+          .replaceFirst(_menuLeadingPrefix, '')
+          .trim(),
+    )
     .where((item) => item.isNotEmpty);
 
 /// 주차 조회 결과에서 저장된 메뉴 대상 날짜의 식단만 꺼낸다.
@@ -157,16 +165,16 @@ bool mealContainsKeyword(Meal meal, String keywordLower) {
 
 String _periodLabel(MealNotificationPeriod period, AppLocalizations l10n) =>
     switch (period) {
-      MealNotificationPeriod.morning => l10n.notificationTodayBreakfast,
-      MealNotificationPeriod.lunch => l10n.notificationTodayLunch,
-      MealNotificationPeriod.dinner => l10n.notificationTodayDinner,
-      MealNotificationPeriod.night => l10n.notificationTomorrowBreakfast,
+      .morning => l10n.notificationTodayBreakfast,
+      .lunch => l10n.notificationTodayLunch,
+      .dinner => l10n.notificationTodayDinner,
+      .night => l10n.notificationTomorrowBreakfast,
     };
 
 String _mealOfDayLabel(MealNotificationPeriod period, AppLocalizations l10n) =>
     switch (period) {
-      MealNotificationPeriod.morning => l10n.breakfast,
-      MealNotificationPeriod.night => l10n.notificationTomorrowBreakfast,
-      MealNotificationPeriod.lunch => l10n.lunch,
-      MealNotificationPeriod.dinner => l10n.dinner,
+      .morning => l10n.breakfast,
+      .night => l10n.notificationTomorrowBreakfast,
+      .lunch => l10n.lunch,
+      .dinner => l10n.dinner,
     };

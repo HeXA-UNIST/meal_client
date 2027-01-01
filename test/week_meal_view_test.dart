@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meal_client/domain/meal.dart';
+import 'package:meal_client/features/home/meal_card.dart';
 import 'package:meal_client/features/home/nested_page_scroll.dart';
 import 'package:meal_client/features/home/week_meal_view.dart';
+import 'package:meal_client/features/home/week_menu_scaffold.dart';
 import 'package:meal_client/features/info/app_info.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
 
@@ -198,5 +200,134 @@ void main() {
     expect(fontSizes, hasLength(2));
     expect(fontSizes[0], fontSizes[1]);
     expect(fontSizes[0], lessThan(11));
+  });
+
+  testWidgets('그리드 열 수와 카드 폭이 같으면 리사이즈에서 MealCard를 재빌드하지 않고 실제 변경 시에만 갱신한다', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    WeekMeal buildWeek(String menuName) {
+      final week = WeekMeal.empty();
+      week[DayOfWeek.mon][MealOfDay.breakfast][Cafeteria.dormitory].add(
+        Meal.regular(menu: [MealMenuItem(ko: menuName)], kcal: 700),
+      );
+      week[DayOfWeek.mon][MealOfDay.breakfast][Cafeteria.student].add(
+        Meal.regular(menu: const [MealMenuItem(ko: '된장찌개')], kcal: 650),
+      );
+      return week;
+    }
+
+    final brightness = ValueNotifier<Brightness>(Brightness.light);
+    final mealFuture = ValueNotifier<Future<WeekMeal>>(
+      Future.value(buildWeek('쌀밥')),
+    );
+    addTearDown(brightness.dispose);
+    addTearDown(mealFuture.dispose);
+
+    final appInfo = AppInfo.fromJson({
+      'announcement': null,
+      'operatingHours': {
+        'weekday': {
+          'dormitory': {
+            'breakfast': {'start': '08:00', 'end': '09:20'},
+          },
+        },
+        'weekend': <String, dynamic>{},
+      },
+    });
+
+    await tester.pumpWidget(
+      ValueListenableBuilder<Brightness>(
+        valueListenable: brightness,
+        builder: (context, currentBrightness, _) => MaterialApp(
+          locale: const Locale('ko'),
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF00CD80),
+              brightness: currentBrightness,
+            ),
+          ),
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ValueListenableBuilder<Future<WeekMeal>>(
+            valueListenable: mealFuture,
+            builder: (context, future, _) => WeekMenuScaffold(
+              mondayOfWeek: DateTime(2026, 6, 15),
+              initialDayOfWeek: DayOfWeek.mon,
+              initialMealOfDay: MealOfDay.breakfast,
+              mealFuture: future,
+              appInfo: Future.value(appInfo),
+              currentKstDateTime: DateTime(2026, 6, 15, 8, 30),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    List<Card> currentCards() =>
+        tester.widgetList<Card>(find.byType(Card)).toList(growable: false);
+
+    final initialCards = currentCards();
+    expect(initialCards, hasLength(2));
+    expect(tester.getSize(find.byType(MealCard).first).width, 208.0);
+
+    // 높이만 변할 때(800×800 → 800×799): MealCard 재빌드 0회.
+    tester.view.physicalSize = const Size(800, 799);
+    await tester.pump();
+    final afterHeightCards = currentCards();
+    expect(afterHeightCards[0], same(initialCards[0]));
+    expect(afterHeightCards[1], same(initialCards[1]));
+
+    // cardWidth와 columns가 유지되는 폭 변경(800×799 → 799×800): MealCard 재빌드 0회.
+    tester.view.physicalSize = const Size(799, 800);
+    await tester.pump();
+    final afterSameWidthCards = currentCards();
+    expect(afterSameWidthCards[0], same(initialCards[0]));
+    expect(afterSameWidthCards[1], same(initialCards[1]));
+    expect(tester.getSize(find.byType(MealCard).first).width, 208.0);
+
+    // cardWidth가 달라지는 폭 변경(799×800 → 360×800, 2열 폭 180dp): 정상 재빌드 및 폭 반영.
+    tester.view.physicalSize = const Size(360, 800);
+    await tester.pump();
+    final resizedCards = currentCards();
+    expect(resizedCards[0], isNot(same(initialCards[0])));
+    expect(tester.getSize(find.byType(MealCard).first).width, 180.0);
+
+    // 열 수가 달라지는 폭 변경(360×800 → 300×800, 2열 → 1열): 정상 재빌드 및 1열 세로 배치.
+    tester.view.physicalSize = const Size(300, 800);
+    await tester.pump();
+    final oneColCards = currentCards();
+    expect(oneColCards[0], isNot(same(resizedCards[0])));
+    expect(
+      tester.widget<Table>(find.byType(Table).first).defaultVerticalAlignment,
+      TableCellVerticalAlignment.top,
+    );
+    expect(
+      tester.getTopLeft(find.byType(MealCard).at(1)).dy,
+      greaterThanOrEqualTo(
+        tester.getBottomLeft(find.byType(MealCard).at(0)).dy,
+      ),
+    );
+
+    // 테마 변경 시 정상 재빌드 및 색상 반영.
+    brightness.value = Brightness.dark;
+    await tester.pumpAndSettle();
+    final darkCards = currentCards();
+    expect(darkCards[0], isNot(same(oneColCards[0])));
+    expect(darkCards[0].color, isNot(equals(oneColCards[0].color)));
+
+    // 데이터 변경 시 정상 재빌드 및 새 메뉴 표시.
+    mealFuture.value = Future.value(buildWeek('김치찌개'));
+    await tester.pumpAndSettle();
+    expect(find.text('김치찌개'), findsOneWidget);
+    expect(find.text('쌀밥'), findsNothing);
   });
 }

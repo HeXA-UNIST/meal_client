@@ -212,6 +212,57 @@ void main() {
       expect(upserted, [expected]);
     });
 
+    test('예약된 알림의 끼니가 휴무로 바뀌면 재조정에서 취소하고 다시 예약하지 않는다', () async {
+      SharedPreferences.setMockInitialValues({});
+      final now = DateTime.utc(2026, 7, 19);
+      final l10n = AppLocalizationsKo();
+      final openWeek = (
+        startDate: DateTime.utc(2026, 7, 20),
+        weekMeal: _weekWithLunchMenus({DayOfWeek.mon}),
+      );
+      final scheduled = buildMealNotificationBatch(
+        settings: enabledSettings,
+        l10n: l10n,
+        now: now,
+        currentWeek: openWeek,
+      ).single;
+
+      final closedWeekMeal = _weekWithLunchMenus({DayOfWeek.mon});
+      closedWeekMeal[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.student]
+        ..clear()
+        ..add(
+          Meal(
+            sections: const [
+              MealSection(
+                type: MealSectionType.regular,
+                menu: [MealMenuItem(ko: '개천절')],
+              ),
+            ],
+            isClosed: true,
+          ),
+        );
+      final canceled = <int>[];
+      final upserted = <ScheduledMealNotification>[];
+      await reconcileScheduledMealNotifications(
+        settings: enabledSettings,
+        currentWeek: (
+          startDate: DateTime.utc(2026, 7, 20),
+          weekMeal: closedWeekMeal,
+        ),
+        nowProvider: () => now,
+        loadNextWeek: () async => null,
+        l10n: l10n,
+        readAuthorizationStatus: () async =>
+            MealNotificationAuthorizationStatus.enabled,
+        readPendingIds: () async => [scheduled.id],
+        cancelPending: (id) async => canceled.add(id),
+        upsertNotification: (item) async => upserted.add(item),
+      );
+
+      expect(canceled, [scheduled.id]);
+      expect(upserted, isEmpty);
+    });
+
     test('같은 식단도 시간이 지나면 기존 예약을 유지하면서 64개 예약 범위를 보충한다', () async {
       SharedPreferences.setMockInitialValues({});
       final settings = enabledSettings.copyWith(

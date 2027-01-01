@@ -18,6 +18,25 @@ final class BapUWidgetTests: XCTestCase {
     XCTAssertNil(savedWidgetColorScheme(in: preferences))
   }
 
+  func test메뉴단축은앞과중간의짝이맞는괄호를유지한다() {
+    let cases: [(String, String)] = [
+      ("규동(소고기덮밥) (소불고기, 계란, 쯔유, 양파, 대파)", "규동(소고기덮밥)"),
+      ("후리가케김가루밥 (꼬지어묵,우동면,쯔유,대파)", "후리가케김가루밥"),
+      ("일품)돈까스", "돈까스"),
+      ("일품) 규동(소고기덮밥) (소불고기, 계란)", "규동(소고기덮밥)"),
+      ("(특선)비빔밥 (나물, 고추장)", "(특선)비빔밥"),
+      ("(특선) 규동(소고기덮밥) (소불고기)", "(특선) 규동(소고기덮밥)"),
+      ("돈까스 (국내산) & 샐러드", "돈까스 (국내산) & 샐러드"),
+      ("돈까스(국내산)&샐러드", "돈까스(국내산)&샐러드"),
+      ("  (자율배식)  ", "(자율배식)"),
+      ("일품) (국내산)", "일품)"),
+      ("   ", ""),
+    ]
+    for (input, expected) in cases {
+      XCTAssertEqual(formatWidgetMenuItem(input), expected)
+    }
+  }
+
   private var cacheDirectory: URL!
 
   override func setUpWithError() throws {
@@ -261,6 +280,145 @@ final class BapUWidgetTests: XCTestCase {
     )
   }
 
+  func testClosedMealShowsClosedStatusInsteadOfOperatingHours() throws {
+    let lunchTime = try kstDate(year: 2026, month: 8, day: 3, hour: 12, minute: 0)
+    try writeInfoCache()
+    // 파서가 만드는 휴무 끼니처럼 한식·할랄 모두 휴무 문구만 담는다.
+    let closedGroups = #"""
+    [
+      {"menuType": "KOREAN", "sections": [{"sectionType": "REGULAR", "menus": [
+        {"ko": "한글날", "en": "Hangul Day"}
+      ]}]},
+      {"menuType": "HALAL", "sections": [{"sectionType": "REGULAR", "menus": [
+        {"ko": "한글날", "en": "Hangul Day"}
+      ]}]}
+    ]
+    """#
+    try writeMealCache(
+      modifiedAt: lunchTime,
+      dormMenusByTypeJSON: closedGroups,
+      dormIsClosed: true
+    )
+    let reader = WidgetCacheReader(containerURL: cacheDirectory, languageCode: "ko")
+
+    // 그룹 isClosed가 없는 이전 데이터는 끼니 단위 값을 따르므로 둘 다 운영 종료다.
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormKorean).status, .closed)
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormHalal).status, .closed)
+    // 휴무 문구는 일반 메뉴처럼 그대로 읽는다.
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormKorean).menu, ["한글날"])
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormHalal).menu, ["한글날"])
+    // 다른 식당은 영향을 받지 않는다.
+    XCTAssertNotEqual(reader.snapshot(at: lunchTime, selection: .student).status, .closed)
+  }
+
+  func testMealNotClosedKeepsOperatingHoursStatus() throws {
+    let lunchTime = try kstDate(year: 2026, month: 8, day: 3, hour: 12, minute: 0)
+    try writeInfoCache()
+    try writeMealCache(modifiedAt: lunchTime, dormIsClosed: false)
+
+    XCTAssertEqual(
+      WidgetCacheReader(containerURL: cacheDirectory, languageCode: "ko")
+        .snapshot(at: lunchTime, selection: .dormKorean).status,
+      .open
+    )
+  }
+
+  func test할랄그룹만휴무면할랄만운영종료로표시한다() throws {
+    let lunchTime = try kstDate(year: 2026, month: 8, day: 3, hour: 12, minute: 0)
+    try writeInfoCache()
+    // 파서 출력처럼 끼니 단위 isClosed는 모든 그룹이 휴무일 때만 true다.
+    try writeMealCache(
+      modifiedAt: lunchTime,
+      dormMenusByTypeJSON: "[" + [
+        groupJSON("KOREAN", menus: ["쌀밥", "된장찌개"], isClosed: false),
+        groupJSON("HALAL", menus: ["한글날"], isClosed: true),
+      ].joined(separator: ",") + "]",
+      dormIsClosed: false
+    )
+    let reader = WidgetCacheReader(containerURL: cacheDirectory, languageCode: "ko")
+
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormKorean).status, .open)
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormKorean).menu, ["쌀밥", "된장찌개"])
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormHalal).status, .closed)
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormHalal).menu, ["한글날"])
+  }
+
+  func test한식그룹만휴무면한식만운영종료로표시한다() throws {
+    let lunchTime = try kstDate(year: 2026, month: 8, day: 3, hour: 12, minute: 0)
+    try writeInfoCache()
+    try writeMealCache(
+      modifiedAt: lunchTime,
+      dormMenusByTypeJSON: "[" + [
+        groupJSON("KOREAN", menus: ["한글날"], isClosed: true),
+        groupJSON("HALAL", menus: ["할랄라이스", "치킨커리"], isClosed: false),
+      ].joined(separator: ",") + "]",
+      dormIsClosed: false
+    )
+    let reader = WidgetCacheReader(containerURL: cacheDirectory, languageCode: "ko")
+
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormKorean).status, .closed)
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormKorean).menu, ["한글날"])
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormHalal).status, .open)
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormHalal).menu, ["할랄라이스", "치킨커리"])
+  }
+
+  func test그룹값이없으면끼니단위휴무를따르고있으면그룹값이우선한다() throws {
+    let lunchTime = try kstDate(year: 2026, month: 8, day: 3, hour: 12, minute: 0)
+    try writeInfoCache()
+    // 한식 그룹은 명시적으로 열림, 할랄 그룹은 키를 생략한 이전 형식이다.
+    try writeMealCache(
+      modifiedAt: lunchTime,
+      dormMenusByTypeJSON: "[" + [
+        groupJSON("KOREAN", menus: ["쌀밥"], isClosed: false),
+        groupJSON("HALAL", menus: ["한글날"], isClosed: nil),
+      ].joined(separator: ",") + "]",
+      dormIsClosed: true
+    )
+    let reader = WidgetCacheReader(containerURL: cacheDirectory, languageCode: "ko")
+
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormKorean).status, .open)
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormHalal).status, .closed)
+  }
+
+  func test학생식당과교직원식당은한식그룹값을따른다() throws {
+    let lunchTime = try kstDate(year: 2026, month: 8, day: 3, hour: 12, minute: 0)
+    try writeInfoCache()
+    // 학생식당은 파서 출력처럼 그룹과 끼니 단위가 같고, 교직원식당은 그룹 값이 우선함을 확인한다.
+    try writeMealCache(
+      modifiedAt: lunchTime,
+      studentMenusByTypeJSON: "[" + groupJSON("KOREAN", menus: ["한글날"], isClosed: true) + "]",
+      studentIsClosed: true,
+      facultyMenusByTypeJSON: "[" + groupJSON("KOREAN", menus: ["교직원백반"], isClosed: false) + "]",
+      facultyIsClosed: true
+    )
+    let reader = WidgetCacheReader(containerURL: cacheDirectory, languageCode: "ko")
+
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .student).status, .closed)
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .faculty).status, .open)
+    // 기숙사는 영향을 받지 않는다.
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormKorean).status, .open)
+    XCTAssertEqual(reader.snapshot(at: lunchTime, selection: .dormHalal).status, .open)
+  }
+
+  func test그룹의isClosed가boolean이아니면캐시를읽지않는다() throws {
+    let lunchTime = try kstDate(year: 2026, month: 8, day: 3, hour: 12, minute: 0)
+    try writeInfoCache()
+    try writeMealCache(
+      modifiedAt: lunchTime,
+      dormMenusByTypeJSON: #"""
+      [{"menuType": "KOREAN", "isClosed": "true", "sections": [
+        {"sectionType": "REGULAR", "menus": [{"ko": "한글날", "en": null}]}
+      ]}]
+      """#
+    )
+
+    // 디코딩이 실패하면 캐시 전체를 무시하므로 휴무로 오인하지 않고 운영시간 상태를 쓴다.
+    let snapshot = WidgetCacheReader(containerURL: cacheDirectory, languageCode: "ko")
+      .snapshot(at: lunchTime, selection: .dormKorean)
+    XCTAssertTrue(snapshot.menu.isEmpty)
+    XCTAssertEqual(snapshot.status, .open)
+  }
+
   func testMondayUsesSundayPrefetchedNextWeekCache() throws {
     let sunday = try kstDate(year: 2026, month: 8, day: 9, hour: 20, minute: 0)
     let monday = try kstDate(year: 2026, month: 8, day: 10, hour: 12, minute: 0)
@@ -354,8 +512,34 @@ final class BapUWidgetTests: XCTestCase {
     weekStart: String = "2026-08-03",
     modifiedAt: Date,
     menuName: String = "쌀밥",
-    dormMenusByTypeJSON: String? = nil
+    dormMenusByTypeJSON: String? = nil,
+    dormIsClosed: Bool? = nil,
+    studentMenusByTypeJSON: String? = nil,
+    studentIsClosed: Bool? = nil,
+    facultyMenusByTypeJSON: String? = nil,
+    facultyIsClosed: Bool? = nil
   ) throws {
+    let dormClosedField = dormIsClosed.map { #""isClosed": \#($0),"# } ?? ""
+    let studentClosedField = studentIsClosed.map { #""isClosed": \#($0),"# } ?? ""
+    let facultyClosedField = facultyIsClosed.map { #""isClosed": \#($0),"# } ?? ""
+    let defaultStudentGroups = #"""
+    [{
+      "menuType": "KOREAN",
+      "sections": [{"sectionType": "REGULAR", "menus": [
+        {"ko": "학생덮밥", "en": "Student Rice Bowl"}
+      ]}]
+    }]
+    """#
+    let defaultFacultyGroups = #"""
+    [{
+      "menuType": "KOREAN",
+      "sections": [{"sectionType": "REGULAR", "menus": [
+        {"ko": "교직원백반", "en": "Faculty Set Menu"}
+      ]}]
+    }]
+    """#
+    let studentGroups = studentMenusByTypeJSON ?? defaultStudentGroups
+    let facultyGroups = facultyMenusByTypeJSON ?? defaultFacultyGroups
     let defaultDormGroups = #"""
     [
       {
@@ -389,6 +573,7 @@ final class BapUWidgetTests: XCTestCase {
           "meals": [{
             "dayOfWeek": "MON",
             "timeType": "LUNCH",
+            \#(dormClosedField)
             "menusByType": \#(dormGroups)
           }]
         },
@@ -397,12 +582,8 @@ final class BapUWidgetTests: XCTestCase {
           "meals": [{
             "dayOfWeek": "MON",
             "timeType": "LUNCH",
-            "menusByType": [{
-              "menuType": "KOREAN",
-              "sections": [{"sectionType": "REGULAR", "menus": [
-                {"ko": "학생덮밥", "en": "Student Rice Bowl"}
-              ]}]
-            }]
+            \#(studentClosedField)
+            "menusByType": \#(studentGroups)
           }]
         },
         {
@@ -410,12 +591,8 @@ final class BapUWidgetTests: XCTestCase {
           "meals": [{
             "dayOfWeek": "MON",
             "timeType": "LUNCH",
-            "menusByType": [{
-              "menuType": "KOREAN",
-              "sections": [{"sectionType": "REGULAR", "menus": [
-                {"ko": "교직원백반", "en": "Faculty Set Menu"}
-              ]}]
-            }]
+            \#(facultyClosedField)
+            "menusByType": \#(facultyGroups)
           }]
         }
       ]
@@ -427,6 +604,15 @@ final class BapUWidgetTests: XCTestCase {
       [.modificationDate: modifiedAt],
       ofItemAtPath: url.path
     )
+  }
+
+  // 테스트용 메뉴 그룹 JSON. isClosed가 nil이면 키를 생략한다.
+  private func groupJSON(_ menuType: String, menus: [String], isClosed: Bool?) -> String {
+    let closedField = isClosed.map { #""isClosed": \#($0),"# } ?? ""
+    let items = menus.map { #"{"ko": "\#($0)", "en": null}"# }.joined(separator: ",")
+    return #"""
+    {"menuType": "\#(menuType)", \#(closedField) "sections": [{"sectionType": "REGULAR", "menus": [\#(items)]}]}
+    """#
   }
 
   private func kstDate(

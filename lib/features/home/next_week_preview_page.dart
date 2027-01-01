@@ -27,7 +27,7 @@ Future<void> _showPreviewToast(BuildContext context, String message) async {
     FToast().init(context)
       ..removeQueuedCustomToasts()
       ..showToast(
-        gravity: ToastGravity.BOTTOM,
+        gravity: .BOTTOM,
         ignorePointer: true,
         child: Semantics(
           liveRegion: true,
@@ -58,7 +58,7 @@ Future<void> _showPreviewToast(BuildContext context, String message) async {
   await Fluttertoast.cancel();
   await Fluttertoast.showToast(
     msg: message,
-    toastLength: Toast.LENGTH_SHORT,
+    toastLength: .LENGTH_SHORT,
     timeInSecForIosWeb: 2,
     // Android는 색상을 전달하지 않아 기본 네이티브 Toast를 유지한다.
     backgroundColor: isIos ? backgroundColor : null,
@@ -77,6 +77,7 @@ Future<void> openNextWeekPreview({
   required BuildContext context,
   required Future<String?> nextWeekStartFuture,
   required Future<AppInfo> appInfo,
+  DatedWeekMealLoader? loadDatedWeek,
 }) async {
   final route = ModalRoute.of(context);
   final String? nextWeekStart;
@@ -102,8 +103,11 @@ Future<void> openNextWeekPreview({
   }
   await Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) =>
-          NextWeekPreviewPage(nextWeekStart: nextWeekStart!, appInfo: appInfo),
+      builder: (_) => NextWeekPreviewPage(
+        nextWeekStart: nextWeekStart!,
+        appInfo: appInfo,
+        loadDatedWeek: loadDatedWeek,
+      ),
     ),
   );
 }
@@ -156,9 +160,10 @@ class _NextWeekPreviewPageState extends State<NextWeekPreviewPage> {
     final l10n = AppLocalizations.of(context)!;
     // 식단 로딩·오류도 이 안에서 처리해 날짜·요일·끼니 선택을 계속 표시한다.
     return WeekMenuScaffold(
+      analyticsScreen: .nextWeek,
       mondayOfWeek: _mondayOfWeek,
-      initialDayOfWeek: DayOfWeek.mon,
-      initialMealOfDay: MealOfDay.breakfast,
+      initialDayOfWeek: .mon,
+      initialMealOfDay: .breakfast,
       mealFuture: _mealFuture,
       appInfo: widget.appInfo,
       bannerText: l10n.previewingNextWeek,

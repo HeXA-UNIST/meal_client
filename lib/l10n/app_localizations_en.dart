@@ -76,6 +76,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cannotLoadMeal => 'Cannot load meal information.';
 
   @override
+  String get copyMenu => 'Copy menu';
+
+  @override
+  String get shareMenu => 'Share menu';
+
+  @override
+  String switchMealHint(String meal) {
+    return 'Switch to $meal';
+  }
+
+  @override
+  String notificationPeriodTimeLabel(String period) {
+    return '$period notification time';
+  }
+
+  @override
+  String get mealCopied => 'Meal copied';
+
+  @override
+  String get mealCopyFailed => 'Couldn’t copy the meal.';
+
+  @override
   String get noMeal => 'There is no meal information.';
 
   @override
@@ -139,12 +161,105 @@ class AppLocalizationsEn extends AppLocalizations {
   String get manageAllergies => 'Manage Allergies';
 
   @override
+  String get allergySelectionHint =>
+      'Select the allergens you want warnings for on the menu.';
+
+  @override
+  String get allergyEggNote =>
+      'Only poultry eggs are included in the egg category.';
+
+  @override
+  String get allergyShellfishNote =>
+      'Molluscan shellfish include oysters, abalone, and mussels.';
+
+  @override
+  String get allergyNoticeTitle => 'About allergen information';
+
+  @override
   String get noAllergenSelected => 'None selected';
 
   @override
   String allergenSelectedCount(int count) {
     return '$count selected';
   }
+
+  @override
+  String get allergenEgg => 'Egg';
+
+  @override
+  String get allergenMilk => 'Milk';
+
+  @override
+  String get allergenBuckwheat => 'Buckwheat';
+
+  @override
+  String get allergenPeanut => 'Peanut';
+
+  @override
+  String get allergenSoybean => 'Soybean';
+
+  @override
+  String get allergenWheat => 'Wheat';
+
+  @override
+  String get allergenMackerel => 'Mackerel';
+
+  @override
+  String get allergenCrab => 'Crab';
+
+  @override
+  String get allergenShrimp => 'Shrimp';
+
+  @override
+  String get allergenPork => 'Pork';
+
+  @override
+  String get allergenPeach => 'Peach';
+
+  @override
+  String get allergenTomato => 'Tomato';
+
+  @override
+  String get allergenSulfites => 'Sulfites';
+
+  @override
+  String get allergenWalnut => 'Walnut';
+
+  @override
+  String get allergenChicken => 'Chicken';
+
+  @override
+  String get allergenBeef => 'Beef';
+
+  @override
+  String get allergenSquid => 'Squid';
+
+  @override
+  String get allergenShellfish =>
+      'Molluscan shellfish (incl. oyster, abalone, mussel)';
+
+  @override
+  String get allergenShellfishShort => 'Molluscan shellfish';
+
+  @override
+  String get allergenPineNut => 'Pine nut';
+
+  @override
+  String allergenWarningLabel(String allergens) {
+    return 'Contains: $allergens';
+  }
+
+  @override
+  String allergenSectionWarningLabel(String allergens) {
+    return 'Listed for this section: $allergens';
+  }
+
+  @override
+  String get allergenInfoUnavailable => 'No allergen info';
+
+  @override
+  String get allergyNotice =>
+      'Allergen information shown in BapU is based on cafeteria menu sheets. When processing menu data, allergens may be combined across adjacent menu items or listed under a neighboring one, and actual ingredients may differ. Please verify directly before eating.';
 
   @override
   String get themeMode => 'Theme Mode';
@@ -157,6 +272,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get themeModeDark => 'Dark';
+
+  @override
+  String get snowfallEffect => 'Snowfall Effect';
 
   @override
   String get mealNotifications => 'Meal Notifications';
@@ -221,7 +339,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationDaysLabel => 'Notification Days';
 
   @override
+  String get privacy => 'Privacy';
+
+  @override
+  String get telemetrySettingTitle => 'Send usage & crash reports';
+
+  @override
+  String get telemetrySettingSubtitle =>
+      'Anonymously collects usage info to improve BapU.';
+
+  @override
+  String get telemetryDisabledNotice =>
+      'Stopped data collection and requested deletion of data on this device.';
+
+  @override
+  String get telemetryUpdateFailed =>
+      'Couldn\'t apply the privacy setting. Please try again.';
+
+  @override
   String get about => 'About';
+
+  @override
+  String get privacyAndTerms => 'Privacy & Terms';
+
+  @override
+  String get legalAndLicenses => 'Terms & Licenses';
 
   @override
   String get termsOfService => 'Terms of Service';

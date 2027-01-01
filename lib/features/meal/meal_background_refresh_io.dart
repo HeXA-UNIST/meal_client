@@ -78,7 +78,7 @@ Future<void> _registerMealBackgroundRefresh({Duration? initialDelay}) async {
     initialDelay: initialDelay,
     // iOS BGAppRefreshTask는 Workmanager 네트워크 제약을 강제하지 않는다.
     constraints: Platform.isAndroid
-        ? Constraints(networkType: NetworkType.connected)
+        ? Constraints(networkType: .connected)
         : null,
     existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
   );

@@ -294,6 +294,95 @@ void main() {
     expect(settings.notificationSyncFailed, isFalse);
     expect(retryRow, findsNothing);
   });
+
+  testWidgets('알림 설정 스위치·드롭다운·헤더·동적 경고의 시맨틱을 노출한다', (tester) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      final settings = await _pumpPage(
+        tester,
+        platform: MealNotificationPlatform.android,
+        initialValues: {
+          StorageKeys.notificationEnabled: true,
+          '${StorageKeys.notificationPeriodTimePrefix}'
+                  '${MealNotificationPeriod.morning.name}':
+              '7:30',
+        },
+      );
+      addTearDown(settings.dispose);
+      await tester.pumpAndSettle();
+
+      final l10n = lookupAppLocalizations(const Locale('ko'));
+
+      // 상단 "식단 알림" 행은 단일 토글 노드로 병합된다.
+      final masterTile = find.widgetWithText(ListTile, l10n.mealNotifications);
+      final masterData = tester.getSemantics(masterTile).getSemanticsData();
+      expect(masterData.flagsCollection.isToggled.toBoolOrNull(), isTrue);
+      expect(masterData.label, contains(l10n.mealNotifications));
+
+      // 시간대별 스위치와 드롭다운은 시간대 라벨을 노출한다.
+      final morningRow = find.ancestor(
+        of: find.text(l10n.breakfast),
+        matching: find.byType(ListTile),
+      );
+      final morningSwitchData = tester
+          .getSemantics(
+            find.descendant(of: morningRow, matching: find.byType(Switch)),
+          )
+          .getSemanticsData();
+      expect(morningSwitchData.label, l10n.breakfast);
+      expect(
+        morningSwitchData.flagsCollection.isToggled.toBoolOrNull(),
+        isTrue,
+      );
+
+      final morningDropdownData = tester
+          .getSemantics(
+            find.descendant(
+              of: morningRow,
+              matching: find.byType(DropdownButton<TimeOfDay>),
+            ),
+          )
+          .getSemanticsData();
+      expect(
+        morningDropdownData.label,
+        '${l10n.notificationPeriodTimeLabel(l10n.breakfast)}\n07:30',
+      );
+      expect(
+        morningDropdownData.flagsCollection.isEnabled.toBoolOrNull(),
+        isTrue,
+      );
+
+      // 섹션 소제목은 header 플래그를 가진다.
+      final timesHeaderData = tester
+          .getSemantics(find.text(l10n.notificationTimesLabel))
+          .getSemanticsData();
+      expect(timesHeaderData.flagsCollection.isHeader, isTrue);
+
+      // 모든 시간대를 끄면 경고 문구가 liveRegion으로 노출되고 드롭다운은 비활성이 된다.
+      await tester.tap(
+        find.descendant(of: morningRow, matching: find.byType(Switch)),
+      );
+      await tester.pumpAndSettle();
+      final disabledDropdownData = tester
+          .getSemantics(
+            find.descendant(
+              of: morningRow,
+              matching: find.byType(DropdownButton<TimeOfDay>),
+            ),
+          )
+          .getSemanticsData();
+      expect(
+        disabledDropdownData.flagsCollection.isEnabled.toBoolOrNull(),
+        isFalse,
+      );
+      final warningData = tester
+          .getSemantics(find.text(l10n.notificationTimeSelectionRequired))
+          .getSemanticsData();
+      expect(warningData.flagsCollection.isLiveRegion, isTrue);
+    } finally {
+      semantics.dispose();
+    }
+  });
 }
 
 Future<BapuSettings> _pumpPage(

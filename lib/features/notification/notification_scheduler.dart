@@ -136,19 +136,19 @@ Future<void> scheduleMealNotifications(
   MealNotificationScheduler? androidScheduler,
 }) async {
   switch (platform ?? mealNotificationPlatform) {
-    case MealNotificationPlatform.ios:
+    case .ios:
       await (iosScheduler ?? _scheduleIosMealNotifications)(
         settings,
         isCurrent: isCurrent ?? () => true,
       );
       return;
-    case MealNotificationPlatform.android:
+    case .android:
       await (androidScheduler ?? _scheduleAndroidMealNotifications)(
         settings,
         isCurrent: isCurrent ?? () => true,
       );
       return;
-    case MealNotificationPlatform.unsupported:
+    case .unsupported:
       return;
   }
 }
@@ -159,7 +159,7 @@ Future<void> _scheduleIosMealNotifications(
 }) async {
   await _scheduleNativeMealNotifications(
     settings,
-    platform: MealNotificationPlatform.ios,
+    platform: .ios,
     isCurrent: isCurrent,
   );
 }
@@ -169,7 +169,7 @@ Future<void> _scheduleAndroidMealNotifications(
   required bool Function() isCurrent,
 }) => _scheduleNativeMealNotifications(
   settings,
-  platform: MealNotificationPlatform.android,
+  platform: .android,
   isCurrent: isCurrent,
 );
 

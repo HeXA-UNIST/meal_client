@@ -1,54 +1,59 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'package:meal_client/domain/allergen.dart';
 import 'package:meal_client/l10n/app_localizations.dart';
 
 import '../bapu_settings.dart';
+import 'allergy_settings.dart';
 
 class AllergySettingsPage extends StatelessWidget {
   const AllergySettingsPage({super.key});
 
-  // 식품의약품안전처 알레르겐 1~19번 목록
-  static const _allergenNames = {
-    1: '난류(계란)',
-    2: '우유',
-    3: '메밀',
-    4: '땅콩',
-    5: '대두(콩)',
-    6: '밀',
-    7: '고등어',
-    8: '게',
-    9: '새우',
-    10: '돼지고기',
-    11: '복숭아',
-    12: '토마토',
-    13: '아황산류',
-    14: '호두',
-    15: '닭고기',
-    16: '쇠고기',
-    17: '오징어',
-    18: '어패류(굴, 전복, 홍합)',
-    19: '잣',
-  };
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
     final enabledIds = context.watch<BapuSettings>().allergy.enabledIds;
+    final noteStyle = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.manageAllergies)),
-      body: ListView.builder(
-        itemCount: _allergenNames.length,
-        itemBuilder: (context, index) {
-          final id = index + 1;
-          return CheckboxListTile.adaptive(
-            title: Text('$id. ${_allergenNames[id]!}'),
-            value: enabledIds.contains(id),
-            activeColor: Theme.of(context).colorScheme.primary,
-            onChanged: (_) => context.read<BapuSettings>().toggleAllergen(id),
-          );
-        },
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [
+          Text(l10n.allergyNoticeTitle, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          Text(l10n.allergyNotice, style: noteStyle),
+          const Divider(height: 32),
+          Text(l10n.allergySelectionHint, style: theme.textTheme.bodyMedium),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (var id = minAllergenId; id <= maxAllergenId; id++)
+                FilterChip(
+                  // 선택해도 줄바꿈이 달라지지 않도록 아이콘 자리를 항상 유지한다.
+                  showCheckmark: false,
+                  avatar: Icon(
+                    enabledIds.contains(id) ? Icons.check : Icons.add,
+                    size: 18,
+                  ),
+                  label: Text(allergenName(l10n, id, short: true)),
+                  labelStyle: const TextStyle(fontWeight: .w600),
+                  selected: enabledIds.contains(id),
+                  onSelected: (_) =>
+                      context.read<BapuSettings>().toggleAllergen(id),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(l10n.allergyEggNote, style: noteStyle),
+          Text(l10n.allergyShellfishNote, style: noteStyle),
+        ],
       ),
     );
   }

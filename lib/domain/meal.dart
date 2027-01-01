@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'allergen.dart';
+
 WeekMeal parseRawMeal(String jsonStr) {
   final root = _requiredMap(jsonDecode(jsonStr), 'root');
   final weekMeal = WeekMeal.empty();
@@ -20,6 +22,11 @@ WeekMeal parseRawMeal(String jsonStr) {
       final mealOfDay = MealOfDay.fromApiKey(
         _requiredString(mealJson['timeType'], 'data[].meals[].timeType'),
       );
+      // 필드가 생략된 이전 데이터는 false다. 값이 있으면 null·문자열·숫자를
+      // 참/거짓으로 변환하지 않고 bool만 허용한다.
+      final mealIsClosed = mealJson.containsKey('isClosed')
+          ? _requiredBool(mealJson['isClosed'], 'data[].meals[].isClosed')
+          : false;
       final cafeteriaMeals = weekMeal[dayOfWeek][mealOfDay][cafeteria];
       final menuGroups = _requiredList(
         mealJson['menusByType'],
@@ -35,6 +42,14 @@ WeekMeal parseRawMeal(String jsonStr) {
           groupJson['menuType'],
           'data[].meals[].menusByType[].menuType',
         );
+        // 그룹(한식·할랄)별 휴무 플래그가 있으면 우선하고, 생략된 이전 데이터는
+        // 끼니 단위 플래그를 따른다. 그룹 값도 bool만 허용한다.
+        final isClosed = groupJson.containsKey('isClosed')
+            ? _requiredBool(
+                groupJson['isClosed'],
+                'data[].meals[].menusByType[].isClosed',
+              )
+            : mealIsClosed;
         final sections = _requiredList(
           groupJson['sections'],
           'data[].meals[].menusByType[].sections',
@@ -55,8 +70,17 @@ WeekMeal parseRawMeal(String jsonStr) {
           if (sectionType == null || sectionType == MealSectionType.salad) {
             continue;
           }
+          // 휴무 그룹에는 휴무 문구(REGULAR)만 보여 주고 편의점·특식 코너는 숨긴다.
+          if (isClosed &&
+              (sectionType == MealSectionType.convenience ||
+                  sectionType == MealSectionType.special)) {
+            continue;
+          }
 
           final calorie = sectionJson['calorie'];
+          final sectionAllergens = _lenientAllergens(
+            sectionJson['sectionAllergens'],
+          );
           final menus = _requiredList(
             sectionJson['menus'],
             'data[].meals[].menusByType[].sections[].menus',
@@ -67,6 +91,14 @@ WeekMeal parseRawMeal(String jsonStr) {
               menuValue,
               'data[].meals[].menusByType[].sections[].menus[]',
             );
+            // 명시적 null일 때만 섹션 알레르기 정보로 대체하고, 키 누락·비정상 값은
+            // 정보 미제공(null)으로 유지한다.
+            final usesSectionAllergens =
+                menuJson.containsKey('allergens') &&
+                menuJson['allergens'] == null;
+            final allergens = usesSectionAllergens
+                ? sectionAllergens
+                : _lenientAllergens(menuJson['allergens']);
             menuItems.add(
               MealMenuItem(
                 ko: _requiredString(
@@ -77,6 +109,9 @@ WeekMeal parseRawMeal(String jsonStr) {
                   menuJson['en'],
                   'data[].meals[].menusByType[].sections[].menus[].en',
                 ),
+                allergens: allergens,
+                isSectionAllergens:
+                    usesSectionAllergens && sectionAllergens != null,
               ),
             );
           }
@@ -100,11 +135,17 @@ WeekMeal parseRawMeal(String jsonStr) {
 
         switch (menuType) {
           case "KOREAN":
-            cafeteriaMeals.add(KoreanMeal(sections: mealSections));
+            cafeteriaMeals.add(
+              KoreanMeal(sections: mealSections, isClosed: isClosed),
+            );
           case "HALAL":
-            cafeteriaMeals.add(HalalMeal(sections: mealSections));
+            cafeteriaMeals.add(
+              HalalMeal(sections: mealSections, isClosed: isClosed),
+            );
           default:
-            cafeteriaMeals.add(Meal(sections: mealSections));
+            cafeteriaMeals.add(
+              Meal(sections: mealSections, isClosed: isClosed),
+            );
         }
       }
     }
@@ -213,11 +254,35 @@ bool _requiredBool(Object? value, String fieldName) {
   throw FormatException('$fieldName 필드는 boolean이어야 합니다.');
 }
 
+// 알레르기 값이 잘못돼도 한 주 식단 전체를 버리지 않도록 정보 미제공으로 본다.
+// 앱이 아직 모르는 19 초과 번호는 건너뛰어 기존 1~19 경고를 유지한다.
+Set<int>? _lenientAllergens(Object? value) {
+  if (value is! List) return null;
+  final ids = <int>{};
+  for (final element in value) {
+    if (element is! int || element < minAllergenId) return null;
+    if (element > maxAllergenId) continue;
+    ids.add(element);
+  }
+  return Set.unmodifiable(ids);
+}
+
 class MealMenuItem {
   final String ko;
   final String? en;
 
-  const MealMenuItem({required this.ko, this.en});
+  /// 알레르기 번호(1~19). 빈 집합은 알레르기 없음, null은 정보 미제공이다.
+  final Set<int>? allergens;
+
+  /// [allergens]가 개별 메뉴가 아니라 섹션 공통 목록에서 대체되었는지 여부.
+  final bool isSectionAllergens;
+
+  const MealMenuItem({
+    required this.ko,
+    this.en,
+    this.allergens,
+    this.isSectionAllergens = false,
+  });
 
   String textFor(String languageCode) =>
       _localizedTextFor(ko, en, languageCode);
@@ -290,7 +355,12 @@ class MealSection {
 class Meal {
   final List<MealSection> sections;
 
-  const Meal({required this.sections});
+  /// 서버가 해당 식당·날짜·끼니의 이 메뉴 그룹(한식·할랄)을 휴무로 판정했는지
+  /// 여부. 그룹 플래그가 없으면 끼니 단위 플래그를 따른다. 이때 메뉴에는
+  /// 휴무 문구가 들어 있으므로 운영시간 등 정상 운영 정보를 표시하지 않는다.
+  final bool isClosed;
+
+  const Meal({required this.sections, this.isClosed = false});
 
   factory Meal.regular({
     required List<MealMenuItem> menu,
@@ -325,11 +395,11 @@ class Meal {
 }
 
 class KoreanMeal extends Meal {
-  const KoreanMeal({required super.sections});
+  const KoreanMeal({required super.sections, super.isClosed});
 }
 
 class HalalMeal extends Meal {
-  const HalalMeal({required super.sections});
+  const HalalMeal({required super.sections, super.isClosed});
 }
 
 enum Cafeteria {

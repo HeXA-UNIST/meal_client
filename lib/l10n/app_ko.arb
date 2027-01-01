@@ -22,6 +22,22 @@
   "lunch": "점심",
   "dinner": "저녁",
   "cannotLoadMeal": "식단 정보를 불러올 수 없어요.",
+  "copyMenu": "메뉴 복사하기",
+  "shareMenu": "메뉴 공유하기",
+  "switchMealHint": "{meal}으로 전환",
+  "@switchMealHint": {
+    "placeholders": {
+      "meal": { "type": "String" }
+    }
+  },
+  "notificationPeriodTimeLabel": "{period} 알림 시간",
+  "@notificationPeriodTimeLabel": {
+    "placeholders": {
+      "period": { "type": "String" }
+    }
+  },
+  "mealCopied": "식단을 복사했어요.",
+  "mealCopyFailed": "식단을 복사하지 못했어요.",
   "noMeal": "식단 정보가 없어요.",
   "nextWeekPreview": "다음 주 식단 미리보기",
   "previewingNextWeek": "다음 주 미리보기 중",
@@ -48,6 +64,10 @@
   "settings": "설정",
   "allergyWarning": "알레르기 경고",
   "manageAllergies": "알레르기 관리",
+  "allergySelectionHint": "식단에서 경고를 표시할 알레르기 유발물질을 선택하세요.",
+  "allergyEggNote": "난류는 가금류 알만 해당됩니다.",
+  "allergyShellfishNote": "조개류는 굴, 전복, 홍합을 포함합니다.",
+  "allergyNoticeTitle": "알레르기 정보 안내",
   "noAllergenSelected": "선택된 알레르기 없음",
   "allergenSelectedCount": "{count}개 선택됨",
   "@allergenSelectedCount": {
@@ -55,10 +75,45 @@
       "count": { "type": "int" }
     }
   },
+  "allergenEgg": "난류(계란)",
+  "allergenMilk": "우유",
+  "allergenBuckwheat": "메밀",
+  "allergenPeanut": "땅콩",
+  "allergenSoybean": "대두(콩)",
+  "allergenWheat": "밀",
+  "allergenMackerel": "고등어",
+  "allergenCrab": "게",
+  "allergenShrimp": "새우",
+  "allergenPork": "돼지고기",
+  "allergenPeach": "복숭아",
+  "allergenTomato": "토마토",
+  "allergenSulfites": "아황산류",
+  "allergenWalnut": "호두",
+  "allergenChicken": "닭고기",
+  "allergenBeef": "쇠고기",
+  "allergenSquid": "오징어",
+  "allergenShellfish": "조개류(굴, 전복, 홍합 포함)",
+  "allergenShellfishShort": "조개류",
+  "allergenPineNut": "잣",
+  "allergenWarningLabel": "{allergens} 포함",
+  "@allergenWarningLabel": {
+    "placeholders": {
+      "allergens": { "type": "String" }
+    }
+  },
+  "allergenSectionWarningLabel": "이 코너에 {allergens} 포함",
+  "@allergenSectionWarningLabel": {
+    "placeholders": {
+      "allergens": { "type": "String" }
+    }
+  },
+  "allergenInfoUnavailable": "알레르기 정보 없음",
+  "allergyNotice": "밥먹어U에 표시되는 알레르기 유발물질 정보는 구내식당 식단표 기준입니다. 식단표 처리 과정에서 인접한 메뉴 간 알레르기 정보가 합쳐지거나 다른 메뉴에 표시될 수 있으며, 실제 제공되는 음식과 다를 수 있으니 섭취 전 반드시 직접 확인하세요.",
   "themeMode": "화면 모드",
   "themeModeSystem": "시스템",
   "themeModeLight": "라이트",
   "themeModeDark": "다크",
+  "snowfallEffect": "눈 내리는 효과",
   "mealNotifications": "식단 알림",
   "notificationSettings": "알림 설정",
   "notificationDescription": "선택한 식당과 시간에 맞춰 푸시 알림을 보내드려요.",
@@ -94,7 +149,14 @@
   "notificationPeriodNight": "밤 (내일 아침)",
   "notificationCafeteriasLabel": "알림 대상 식당",
   "notificationDaysLabel": "알림 받을 요일",
+  "privacy": "개인정보",
+  "telemetrySettingTitle": "사용 통계 및 오류 보고서 보내기",
+  "telemetrySettingSubtitle": "밥먹어U 개선을 위해 익명으로 사용 정보를 수집합니다.",
+  "telemetryDisabledNotice": "정보 수집을 중단하고 기기 내 데이터 삭제를 요청했습니다.",
+  "telemetryUpdateFailed": "개인정보 설정을 적용하지 못했습니다. 다시 시도해 주세요.",
   "about": "앱 정보",
+  "privacyAndTerms": "개인정보 및 약관",
+  "legalAndLicenses": "약관 및 라이선스",
   "termsOfService": "서비스 이용약관",
   "privacyPolicy": "개인정보 처리방침",
   "openSourceLicenses": "오픈소스 라이선스",

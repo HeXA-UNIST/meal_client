@@ -18,6 +18,7 @@ import 'package:meal_client/features/settings/bapu_settings.dart';
 
 import 'home_drawer.dart';
 import 'next_week_preview_page.dart';
+import 'snowfall.dart';
 import 'week_menu_scaffold.dart';
 
 class HomePage extends StatefulWidget {
@@ -29,6 +30,7 @@ class HomePage extends StatefulWidget {
     this.loadCachedMeal,
     this.refreshMeal,
     this.refreshHomeWidgets,
+    this.loadDatedWeek,
   });
 
   /// 위젯 테스트에서 KST 주 경계를 재현하기 위한 시계 주입점.
@@ -48,6 +50,9 @@ class HomePage extends StatefulWidget {
 
   /// 위젯 테스트에서 홈 화면 위젯 갱신을 대체하기 위한 주입점.
   final Future<void> Function()? refreshHomeWidgets;
+
+  /// 위젯·통합 테스트에서 다음 주 미리보기 식단을 네트워크 없이 제공하기 위한 주입점.
+  final DatedWeekMealLoader? loadDatedWeek;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -474,6 +479,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         context: context,
         nextWeekStartFuture: nextWeekStart,
         appInfo: appInfo,
+        loadDatedWeek: widget.loadDatedWeek,
       );
     } finally {
       _openingNextWeek = false;
@@ -482,21 +488,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return WeekMenuScaffold(
-      key: ValueKey(_mondayOfWeek),
-      mondayOfWeek: _mondayOfWeek,
-      initialDayOfWeek: _initialDayOfWeek,
-      today: DayOfWeek.values[MealTimeConfig.toKst(_now()).weekday - 1],
-      currentKstDateTime: MealTimeConfig.toKst(_now()),
-      initialMealOfDay: _initialMealOfDay,
-      cachedMealFuture: cachedMeal,
-      mealFuture: downloadedMeal,
-      appInfo: appInfo,
-      drawer: HomePageDrawer(
-        infoFuture: appInfo,
+    final kstNow = MealTimeConfig.toKst(_now());
+    // 설정 Provider가 없는 환경(일부 테스트)에서는 고르지 않은 것으로 본다.
+    final snowfallPreference = context.select<BapuSettings?, bool?>(
+      (settings) => settings?.snowfallEnabled,
+    );
+    return SnowfallScene(
+      enabled: shouldShowSnowfall(
+        kstNow,
+        userEnabled: resolveSnowfallPreference(context, snowfallPreference),
+      ),
+      child: WeekMenuScaffold(
+        key: ValueKey(_mondayOfWeek),
+        mondayOfWeek: _mondayOfWeek,
+        initialDayOfWeek: _initialDayOfWeek,
+        today: DayOfWeek.values[kstNow.weekday - 1],
+        currentKstDateTime: kstNow,
+        initialMealOfDay: _initialMealOfDay,
+        cachedMealFuture: cachedMeal,
+        mealFuture: downloadedMeal,
+        appInfo: appInfo,
+        drawer: HomePageDrawer(
+          infoFuture: appInfo,
+          onNextWeekRequested: _openNextWeek,
+        ),
         onNextWeekRequested: _openNextWeek,
       ),
-      onNextWeekRequested: _openNextWeek,
     );
   }
 

@@ -212,6 +212,9 @@ void main() {
       expect(meals.first.kcal, 935);
       expect(meals.first.sections.single.type, MealSectionType.regular);
       expect(meals.first.sections.single.title?.textFor('ko'), '천원의 아침밥');
+      expect(meals.first.sections.single.menu[0].allergens, isEmpty);
+      expect(meals.first.sections.single.menu[1].allergens, {1, 5});
+      expect(meals.first.sections.single.menu[1].isSectionAllergens, isFalse);
       expect(meals.last, isA<HalalMeal>());
       expect(meals.last.localizedMenu('en'), ['Halal rice']);
       expect(meals.last.kcal, 958);
@@ -259,6 +262,7 @@ void main() {
       final meals = weekMeal[DayOfWeek.tue][MealOfDay.lunch][Cafeteria.student];
       expect(meals.single.localizedMenu('en'), ['된장찌개']);
       expect(meals.single.kcal, isNull);
+      expect(meals.single.sections.single.menu.single.allergens, isNull);
     });
 
     test('REGULAR 칼로리를 기본값으로 유지하며 SALAD를 제외한다', () {
@@ -328,6 +332,9 @@ void main() {
         'Grab-and-go meal, limited to 30 servings',
       );
       expect(meals.single.sections.last.kcal, 300);
+      expect(meals.single.sections.first.menu.single.allergens, isEmpty);
+      expect(meals.single.sections.last.menu.single.allergens, {1, 2});
+      expect(meals.single.sections.last.menu.single.isSectionAllergens, isTrue);
     });
 
     test('여러 REGULAR 섹션의 같은 칼로리도 단일 kcal로 표시하지 않는다', () {
@@ -571,6 +578,364 @@ void main() {
 
       expect(meals.single.localizedMenu('ko'), ['쌀밥']);
       expect(meals.single.kcal, 700);
+    });
+
+    group('isClosed', () {
+      String rawMeal({
+        Map<String, Object?> mealExtra = const {},
+        // 메뉴 그룹(KOREAN·HALAL)별로 덧붙일 필드. 그룹 단위 isClosed 등에 쓴다.
+        Map<String, Map<String, Object?>> groupExtra = const {},
+        List<String> extraSectionTypes = const [],
+      }) => jsonEncode({
+        'week': {
+          'startDate': '2026-06-15',
+          'isCurrentWeek': true,
+          'nextWeekStart': null,
+        },
+        'lastUpdated': '2026-06-15T09:00:00+09:00',
+        'data': [
+          {
+            'cafeteria': 'DORMITORY',
+            'meals': [
+              {
+                'date': '2026-06-15',
+                'dayOfWeek': 'MON',
+                'timeType': 'LUNCH',
+                ...mealExtra,
+                'menusByType': [
+                  for (final menuType in ['KOREAN', 'HALAL'])
+                    {
+                      'menuType': menuType,
+                      ...?groupExtra[menuType],
+                      'sections': [
+                        {
+                          'sectionType': 'REGULAR',
+                          'sectionTitle': null,
+                          'calorie': null,
+                          'sectionAllergens': null,
+                          'menus': [
+                            {'ko': '한글날', 'en': 'Hangul Day', 'allergens': []},
+                          ],
+                        },
+                        for (final sectionType in extraSectionTypes)
+                          {
+                            'sectionType': sectionType,
+                            'sectionTitle': null,
+                            'calorie': null,
+                            'sectionAllergens': null,
+                            'menus': [
+                              {'ko': '$sectionType 메뉴', 'en': null},
+                            ],
+                          },
+                      ],
+                    },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+
+      List<Meal> parsedMeals(String raw) => parseRawMeal(
+        raw,
+      )[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.dormitory];
+
+      test('true이면 한식·할랄 그룹 모두 휴무로 읽는다', () {
+        final meals = parsedMeals(rawMeal(mealExtra: {'isClosed': true}));
+
+        expect(meals, hasLength(2));
+        expect(meals.map((meal) => meal.isClosed), everyElement(isTrue));
+        // 휴무 문구는 메뉴로 그대로 남는다.
+        expect(meals.first.localizedMenu('ko'), ['한글날']);
+      });
+
+      test('휴무이면 편의점·특식 코너를 숨기고 아니면 그대로 둔다', () {
+        const extras = ['CONVENIENCE', 'SPECIAL'];
+
+        final closed = parsedMeals(
+          rawMeal(mealExtra: {'isClosed': true}, extraSectionTypes: extras),
+        );
+        for (final meal in closed) {
+          expect(meal.sections.map((section) => section.type), [
+            MealSectionType.regular,
+          ]);
+        }
+
+        final open = parsedMeals(
+          rawMeal(mealExtra: {'isClosed': false}, extraSectionTypes: extras),
+        );
+        for (final meal in open) {
+          expect(meal.sections.map((section) => section.type), [
+            MealSectionType.regular,
+            MealSectionType.convenience,
+            MealSectionType.special,
+          ]);
+        }
+      });
+
+      test('false이거나 필드가 생략된 이전 데이터는 휴무가 아니다', () {
+        expect(
+          parsedMeals(rawMeal(mealExtra: {'isClosed': false}))
+              .map((meal) => meal.isClosed),
+          everyElement(isFalse),
+        );
+        expect(
+          parsedMeals(rawMeal()).map((meal) => meal.isClosed),
+          everyElement(isFalse),
+        );
+      });
+
+      test('boolean이 아닌 값은 휴무로 변환하지 않고 거부한다', () {
+        for (final invalid in [null, 0, 1, 'true', 'false']) {
+          expect(
+            () => parseRawMeal(rawMeal(mealExtra: {'isClosed': invalid})),
+            throwsFormatException,
+            reason: 'isClosed=$invalid',
+          );
+        }
+      });
+
+      test('그룹 단위 isClosed는 해당 그룹만 휴무로 읽는다', () {
+        // 할랄만 휴무, 끼니 단위 플래그는 false다.
+        final halalOnly = parsedMeals(
+          rawMeal(
+            mealExtra: {'isClosed': false},
+            groupExtra: {
+              'KOREAN': {'isClosed': false},
+              'HALAL': {'isClosed': true},
+            },
+          ),
+        );
+        expect(halalOnly.map((meal) => meal.isClosed), [false, true]);
+        expect(halalOnly[0], isA<KoreanMeal>());
+        expect(halalOnly[1], isA<HalalMeal>());
+
+        // 한식만 휴무.
+        final koreanOnly = parsedMeals(
+          rawMeal(
+            mealExtra: {'isClosed': false},
+            groupExtra: {
+              'KOREAN': {'isClosed': true},
+              'HALAL': {'isClosed': false},
+            },
+          ),
+        );
+        expect(koreanOnly.map((meal) => meal.isClosed), [true, false]);
+
+        // 그룹 값은 끼니 단위 값이 true여도 우선한다.
+        final groupWins = parsedMeals(
+          rawMeal(
+            mealExtra: {'isClosed': true},
+            groupExtra: {
+              'KOREAN': {'isClosed': true},
+              'HALAL': {'isClosed': false},
+            },
+          ),
+        );
+        expect(groupWins.map((meal) => meal.isClosed), [true, false]);
+      });
+
+      test('그룹 플래그가 생략되면 끼니 단위 플래그를 따른다', () {
+        // 이전 데이터: 그룹 키 없음.
+        expect(
+          parsedMeals(rawMeal(mealExtra: {'isClosed': true}))
+              .map((meal) => meal.isClosed),
+          everyElement(isTrue),
+        );
+        // 한쪽 그룹만 키가 있으면 나머지 그룹만 끼니 단위 값으로 되돌아간다.
+        expect(
+          parsedMeals(
+            rawMeal(
+              mealExtra: {'isClosed': true},
+              groupExtra: {
+                'HALAL': {'isClosed': false},
+              },
+            ),
+          ).map((meal) => meal.isClosed),
+          [true, false],
+        );
+        expect(
+          parsedMeals(
+            rawMeal(
+              groupExtra: {
+                'HALAL': {'isClosed': true},
+              },
+            ),
+          ).map((meal) => meal.isClosed),
+          [false, true],
+        );
+      });
+
+      test('편의점·특식 코너 숨김은 휴무 그룹에만 적용한다', () {
+        const extras = ['CONVENIENCE', 'SPECIAL'];
+        final meals = parsedMeals(
+          rawMeal(
+            mealExtra: {'isClosed': false},
+            groupExtra: {
+              'KOREAN': {'isClosed': false},
+              'HALAL': {'isClosed': true},
+            },
+            extraSectionTypes: extras,
+          ),
+        );
+
+        expect(meals[0].sections.map((section) => section.type), [
+          MealSectionType.regular,
+          MealSectionType.convenience,
+          MealSectionType.special,
+        ]);
+        expect(meals[1].sections.map((section) => section.type), [
+          MealSectionType.regular,
+        ]);
+      });
+
+      test('그룹 isClosed가 boolean이 아니면 거부한다', () {
+        for (final invalid in [null, 0, 1, 'true', 'false']) {
+          expect(
+            () => parseRawMeal(
+              rawMeal(
+                mealExtra: {'isClosed': false},
+                groupExtra: {
+                  'HALAL': {'isClosed': invalid},
+                },
+              ),
+            ),
+            throwsFormatException,
+            reason: 'group isClosed=$invalid',
+          );
+        }
+      });
+    });
+
+    group('allergens', () {
+      String rawWithAllergens({
+        required Object? sectionAllergens,
+        required Map<String, Object?> menuJson,
+      }) => jsonEncode({
+        'week': {
+          'startDate': '2026-06-15',
+          'isCurrentWeek': true,
+          'nextWeekStart': null,
+        },
+        'lastUpdated': '2026-06-15T09:00:00+09:00',
+        'data': [
+          {
+            'cafeteria': 'STUDENT',
+            'meals': [
+              {
+                'date': '2026-06-15',
+                'dayOfWeek': 'MON',
+                'timeType': 'LUNCH',
+                'menusByType': [
+                  {
+                    'menuType': 'KOREAN',
+                    'sections': [
+                      {
+                        'sectionType': 'REGULAR',
+                        'sectionTitle': null,
+                        'calorie': null,
+                        'sectionAllergens': sectionAllergens,
+                        'menus': [menuJson],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+
+      test('누락되거나 잘못된 알레르기 값은 파싱을 실패시키지 않고 sectionAllergens로 대체하지 않는다', () {
+        final cases = <Map<String, Object?>>[
+          {'ko': '키 없음', 'en': null},
+          {'ko': '문자열', 'en': null, 'allergens': '1'},
+          {
+            'ko': '0 포함',
+            'en': null,
+            'allergens': [0],
+          },
+          {
+            'ko': '문자 원소',
+            'en': null,
+            'allergens': ['1'],
+          },
+        ];
+
+        for (final sectionAllergens in [
+          null,
+          <int>[],
+          [1, 2],
+        ]) {
+          for (final menuJson in cases) {
+            final weekMeal = parseRawMeal(
+              rawWithAllergens(
+                sectionAllergens: sectionAllergens,
+                menuJson: menuJson,
+              ),
+            );
+            final item =
+                weekMeal[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.student]
+                    .single
+                    .sections
+                    .single
+                    .menu
+                    .single;
+            expect(
+              item.allergens,
+              isNull,
+              reason: 'section=$sectionAllergens, menu=$menuJson',
+            );
+          }
+        }
+      });
+
+      test('19를 초과하는 알레르기 번호는 무시하고 유효한 1~19 번호는 유지한다', () {
+        MealMenuItem parseSingleItem({
+          required Object? sectionAllergens,
+          required Map<String, Object?> menuJson,
+        }) =>
+            parseRawMeal(
+                  rawWithAllergens(
+                    sectionAllergens: sectionAllergens,
+                    menuJson: menuJson,
+                  ),
+                )[DayOfWeek.mon][MealOfDay.lunch][Cafeteria.student]
+                .single
+                .sections
+                .single
+                .menu
+                .single;
+
+        final mixedItem = parseSingleItem(
+          sectionAllergens: null,
+          menuJson: {
+            'ko': '메뉴 A',
+            'en': null,
+            'allergens': [5, 20],
+          },
+        );
+        expect(mixedItem.allergens, {5});
+        expect(mixedItem.isSectionAllergens, isFalse);
+
+        final onlyFutureItem = parseSingleItem(
+          sectionAllergens: null,
+          menuJson: {
+            'ko': '메뉴 B',
+            'en': null,
+            'allergens': [20],
+          },
+        );
+        expect(onlyFutureItem.allergens, isEmpty);
+        expect(onlyFutureItem.isSectionAllergens, isFalse);
+
+        final sectionFallbackItem = parseSingleItem(
+          sectionAllergens: [1, 20],
+          menuJson: {'ko': '메뉴 C', 'en': null, 'allergens': null},
+        );
+        expect(sectionFallbackItem.allergens, {1});
+        expect(sectionFallbackItem.isSectionAllergens, isTrue);
+      });
     });
 
     test('data가 빈 배열이면 모든 식사 리스트가 비어 있음', () {

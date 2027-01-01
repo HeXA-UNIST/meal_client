@@ -402,6 +402,9 @@ class PointerScrollSession {
     if (b.time - a.time > _pairGap || a.delta * direction <= 0) {
       return false;
     }
+    final pairMin = math.min(a.delta.abs(), b.delta.abs());
+    // 기준 하한(2.8 * 12)보다 작으면 중앙값과 무관하게 재가속이 아니므로 정렬을 생략한다.
+    if (pairMin < 2.8 * 12) return false;
     final prior = [
       for (final s in h.take(h.length - 2))
         if (a.time - s.time <= const Duration(milliseconds: 96))
@@ -410,7 +413,7 @@ class PointerScrollSession {
     if (prior.length < 2) return false;
     final median =
         (prior[(prior.length - 1) ~/ 2] + prior[prior.length ~/ 2]) / 2;
-    return math.min(a.delta.abs(), b.delta.abs()) >= 2.8 * math.max(12, median);
+    return pairMin >= 2.8 * math.max(12, median);
   }
 
   _Restart? _bodyInput(_WheelGroup group) {

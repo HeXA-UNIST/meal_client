@@ -149,11 +149,15 @@ private struct CafeteriaResponse: Decodable {
 private struct MealResponseItem: Decodable {
   let dayOfWeek: String
   let timeType: String
+  // 생략된 이전 데이터는 휴무가 아니다. 값이 있으면 boolean만 디코딩된다.
+  let isClosed: Bool?
   let menusByType: [MenuGroup]
 }
 
 private struct MenuGroup: Decodable {
   let menuType: String
+  // 그룹별 휴무. 생략하면 끼니 단위 isClosed를 따른다. 값이 있으면 boolean만 디코딩된다.
+  let isClosed: Bool?
   let sections: [MenuSection]
 }
 
@@ -291,6 +295,19 @@ private struct WidgetTimelineInput {
   let nextMeal: MealResponse?
 }
 
+/// 위젯에 표시할 메뉴명에서 끝의 공백 뒤 괄호 설명과 닫는 괄호만 있는 접두사를 제거한다.
+func formatWidgetMenuItem(_ item: String) -> String {
+  item
+    .trimmingCharacters(in: .whitespacesAndNewlines)
+    .replacingOccurrences(of: #"(?: +\([^()]*\))+$"#, with: "", options: .regularExpression)
+    .replacingOccurrences(
+      of: #"^[^()]+\)(?=\s*\S)"#,
+      with: "",
+      options: .regularExpression
+    )
+    .trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
 func displayMenuItems(
   _ items: [String],
   limit: Int,
@@ -385,13 +402,17 @@ struct WidgetCacheReader {
       )
     }
 
-    let menu = readMenu(at: date, meal: meal, selection: selection, input: input)
+    let mealItem = readMealItem(at: date, meal: meal, selection: selection, input: input)
+    let menu = readMenu(from: mealItem, selection: selection)
     let range = period.hours(for: selection)?.range(for: meal)
     return WidgetSnapshot(
       selection: selection,
       meal: meal,
       menu: menu,
-      status: operatingStatus(range: range, at: date)
+      // 휴무로 판정된 그룹은 운영시간 기반 상태보다 우선해 운영 종료로 표시한다.
+      status: isClosed(mealItem, selection: selection)
+        ? .closed
+        : operatingStatus(range: range, at: date)
     )
   }
 
@@ -459,33 +480,58 @@ struct WidgetCacheReader {
     }
   }
 
-  private func readMenu(
+  private func readMealItem(
     at date: Date,
     meal: WidgetMealOfDay,
     selection: WidgetMenuSelection,
     input: WidgetTimelineInput
-  ) -> [String] {
+  ) -> MealResponseItem? {
     guard let response = mealResponse(for: date, input: input) else {
-      return []
+      return nil
     }
 
     let weekday = dayOfWeek(at: date)
-    let groups = response.data
+    return response.data
       .first { $0.cafeteria == selection.apiCafeteria }?
       .meals
-      .first { $0.dayOfWeek == weekday && $0.timeType == meal.rawValue }?
-      .menusByType ?? []
+      .first { $0.dayOfWeek == weekday && $0.timeType == meal.rawValue }
+  }
 
-    // Android와 같이 같은 menuType을 순서대로 보되, REGULAR 메뉴가 실제로
-    // 존재하는 첫 그룹만 사용한다. 여러 그룹을 합쳐 중복 메뉴를 만들지 않는다.
-    for group in groups where group.menuType == selection.apiMenuType {
-      let menu = group.sections
-        .filter { $0.sectionType == "REGULAR" }
-        .flatMap(\.menus)
-        .compactMap { $0.localizedName(for: languageCode) }
-      if !menu.isEmpty { return menu }
-    }
-    return []
+  private func readMenu(
+    from mealItem: MealResponseItem?,
+    selection: WidgetMenuSelection
+  ) -> [String] {
+    selectedGroup(in: mealItem, selection: selection).map(regularMenu(of:)) ?? []
+  }
+
+  // Android와 같이 같은 menuType을 순서대로 보되, REGULAR 메뉴가 실제로
+  // 존재하는 첫 그룹만 사용한다. 여러 그룹을 합쳐 중복 메뉴를 만들지 않는다.
+  // 메뉴가 있는 그룹이 없으면 첫 그룹을 반환한다.
+  private func selectedGroup(
+    in mealItem: MealResponseItem?,
+    selection: WidgetMenuSelection
+  ) -> MenuGroup? {
+    let groups = (mealItem?.menusByType ?? []).filter { $0.menuType == selection.apiMenuType }
+    return groups.first { !regularMenu(of: $0).isEmpty } ?? groups.first
+  }
+
+  private func regularMenu(of group: MenuGroup) -> [String] {
+    group.sections
+      .filter { $0.sectionType == "REGULAR" }
+      .flatMap(\.menus)
+      .compactMap { $0.localizedName(for: languageCode) }
+  }
+
+  // 선택한 메뉴 그룹의 휴무 여부다. 그룹 값이 생략되었거나 해당 그룹이 없으면
+  // 끼니 단위 isClosed를, 그것도 없으면 휴무가 아닌 것으로 본다.
+  // 학생·교직원식당은 한식 그룹 하나만 가지므로 apiMenuType(KOREAN) 그룹을 따른다.
+  private func isClosed(
+    _ mealItem: MealResponseItem?,
+    selection: WidgetMenuSelection
+  ) -> Bool {
+    selectedGroup(in: mealItem, selection: selection)?.isClosed
+      ?? mealItem?.isClosed
+      ?? false
   }
 
   private func mealResponse(for date: Date, input: WidgetTimelineInput) -> MealResponse? {
@@ -668,11 +714,7 @@ private struct BapUWidgetView: View {
     guard let languageCode = entry.languageCode else { return [] }
     let limit = languageCode.hasPrefix("en") ? 5 : 7
     return displayMenuItems(
-      entry.snapshot.menu.map {
-        let text = $0.replacingOccurrences(of: #" +\([^()]*\)"#, with: "", options: .regularExpression)
-        guard let closingParenthesis = text.firstIndex(of: ")") else { return text }
-        return String(text[text.index(after: closingParenthesis)...])
-      }.filter { !$0.isEmpty },
+      entry.snapshot.menu.map(formatWidgetMenuItem).filter { !$0.isEmpty },
       limit: limit,
       languageCode: languageCode
     )
@@ -742,6 +784,7 @@ private struct BapUWidgetView: View {
     .padding(.top, topContentPadding)
     .padding(.bottom, bottomContentPadding)
     .frame(maxHeight: .infinity, alignment: .center)
+    .accessibilityElement(children: .combine)
     .widgetURL(URL(string: "bapu://home"))
     .modifier(WidgetBackgroundModifier())
   }

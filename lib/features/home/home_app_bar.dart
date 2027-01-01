@@ -9,26 +9,28 @@ class MealOfDaySwitchButton extends StatelessWidget {
     required this.onPressed,
     required this.label,
     required this.icon,
+    this.semanticsHint,
   });
 
   final void Function()? onPressed;
   final String label;
   final IconData icon;
+  final String? semanticsHint;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return TextButton.icon(
+    final button = TextButton.icon(
       onPressed: onPressed,
       label: SizedBox(
         width: 64,
         child: FittedBox(
-          fit: BoxFit.scaleDown,
+          fit: .scaleDown,
           child: Text(
             label,
             style: TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w600,
+              fontWeight: .w600,
               color: colorScheme.onPrimaryContainer,
             ),
           ),
@@ -41,6 +43,10 @@ class MealOfDaySwitchButton extends StatelessWidget {
         backgroundColor: colorScheme.primaryContainer,
         overlayColor: colorScheme.onPrimaryContainer,
       ),
+    );
+    if (semanticsHint == null) return button;
+    return MergeSemantics(
+      child: Semantics(hint: semanticsHint, child: button),
     );
   }
 }
@@ -98,16 +104,17 @@ class DayOfWeekTabBar extends StatelessWidget implements PreferredSizeWidget {
         ? const Color(0xFF737373)
         : const Color(0xFFAAAAAA);
 
-    return PreferredSize(
-      preferredSize: _preferredSize,
-      child: SizedBox(
-        height: 44,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+    return SizedBox(
+      height: 44,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        // 가로 스크롤 중 인디케이터와 탭 텍스트 애니메이션이 매 프레임
+        // AppBar·Scaffold 전체를 다시 그리지 않도록 페인트 경계를 분리한다.
+        child: RepaintBoundary(
           child: Material(
             color: colorScheme.surfaceContainer,
             shape: const StadiumBorder(),
-            clipBehavior: Clip.antiAlias,
+            clipBehavior: .antiAlias,
             child: TabBar(
               onTap: onTap,
               tabs: List.generate(labels.length, (index) {
@@ -118,24 +125,25 @@ class DayOfWeekTabBar extends StatelessWidget implements PreferredSizeWidget {
                     directionSign *
                     _indicatorInset *
                     (1 - (2 * index + 1) / labels.length);
+                final label = Text(
+                  labels[index],
+                  softWrap: false,
+                  overflow: .fade,
+                  // 오늘인 요일은 w800으로 굵게 표시한다.
+                  style: isToday ? const TextStyle(fontWeight: .w800) : null,
+                );
                 return Tab(
-                  child: Transform.translate(
-                    offset: Offset(labelOffset, 0),
-                    child: Text(
-                      labels[index],
-                      softWrap: false,
-                      overflow: TextOverflow.fade,
-                      // 오늘인 요일은 w800으로 굵게 표시한다.
-                      style: isToday
-                          ? const TextStyle(fontWeight: FontWeight.w800)
-                          : null,
-                    ),
-                  ),
+                  child: labelOffset == 0
+                      ? label
+                      : Transform.translate(
+                          offset: Offset(labelOffset, 0),
+                          child: label,
+                        ),
                 );
               }),
               labelColor: colorScheme.onPrimaryContainer,
               unselectedLabelColor: unselectedLabelColor,
-              indicatorSize: TabBarIndicatorSize.tab,
+              indicatorSize: .tab,
               // 터치·호버 영역은 바의 양 끝까지 채우고, 선택 알약은 상하·양 끝만
               // 4px 안쪽으로 그려 칸마다 폭이 과도하게 좁아지지 않게 한다.
               indicatorPadding: const EdgeInsets.symmetric(
@@ -148,7 +156,7 @@ class DayOfWeekTabBar extends StatelessWidget implements PreferredSizeWidget {
               ),
               labelStyle: theme.textTheme.titleSmall!.copyWith(
                 fontSize: 16,
-                fontWeight: FontWeight.w600,
+                fontWeight: .w600,
               ),
               labelPadding: EdgeInsets.zero,
               overlayColor: _overlayColor,
@@ -194,9 +202,11 @@ class _DayOfWeekTabIndicator extends Decoration {
 }
 
 class _DayOfWeekTabIndicatorPainter extends BoxPainter {
-  _DayOfWeekTabIndicatorPainter(this.decoration);
+  _DayOfWeekTabIndicatorPainter(this.decoration)
+    : _paint = Paint()..color = decoration.color;
 
   final _DayOfWeekTabIndicator decoration;
+  final Paint _paint;
 
   @override
   void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
@@ -221,11 +231,11 @@ class _DayOfWeekTabIndicatorPainter extends BoxPainter {
       pillRect,
       Radius.circular(pillRect.shortestSide / 2),
     );
-    canvas.drawRRect(rrect, Paint()..color = decoration.color);
+    canvas.drawRRect(rrect, _paint);
   }
 }
 
-class AnimatedDateTitle extends StatelessWidget {
+class AnimatedDateTitle extends StatefulWidget {
   const AnimatedDateTitle({
     super.key,
     required this.tabController,
@@ -236,42 +246,105 @@ class AnimatedDateTitle extends StatelessWidget {
   final DateTime mondayOfWeek;
 
   @override
-  Widget build(BuildContext context) {
-    // 이 위젯은 언어 변경·주 변경 시에만 rebuild된다.
-    // 7개 날짜 문자열을 미리 계산해두면, 아래 AnimatedBuilder가
-    // 매 프레임(~60fps)마다 DateTime 연산 + 문자열 포맷을 반복하지 않고
-    // 단순 리스트 인덱스 조회만 수행한다.
-    final locale = Localizations.localeOf(context);
-    final dateLabels = List.generate(DayOfWeek.values.length, (i) {
-      final day = mondayOfWeek.add(Duration(days: i));
-      return _getLocalizedDate(day.month, day.day, locale);
-    });
+  State<AnimatedDateTitle> createState() => _AnimatedDateTitleState();
+}
 
-    final animation = tabController.animation;
-    const titleStyle = TextStyle(fontWeight: FontWeight.w700);
-    if (animation == null) {
-      return Text(dateLabels[tabController.index], style: titleStyle);
+class _AnimatedDateTitleState extends State<AnimatedDateTitle> {
+  static const _titleStyle = TextStyle(fontWeight: .w700);
+
+  late int _displayIndex;
+  // DefaultTabController 교체 시 구 컨트롤러의 animation이 먼저 비워질 수 있어
+  // 실제 구독한 Animation 참조를 따로 보관해 정확히 해제한다.
+  Animation<double>? _animation;
+  Locale? _cachedLocale;
+  DateTime? _cachedMonday;
+  List<String> _dateLabels = const [];
+  List<String>? _dateSemanticsLabels;
+
+  int _resolveDisplayIndex() {
+    final controller = widget.tabController;
+    final animation = controller.animation;
+    if (animation == null || controller.indexIsChanging) {
+      // 요일 탭을 직접 눌러 전환할 때는 목표 탭 날짜를 바로 보여줘서
+      // 먼 탭 이동 중 중간 날짜가 순서대로 보이지 않게 한다.
+      return controller.index.clamp(0, DayOfWeek.values.length - 1);
+    }
+    // 스와이프 전환은 절반을 넘는 시점부터 다음 요일 날짜를 보여준다.
+    return animation.value.round().clamp(0, DayOfWeek.values.length - 1);
+  }
+
+  void _attach(TabController controller) {
+    controller.addListener(_onTick);
+    _animation = controller.animation;
+    _animation?.addListener(_onTick);
+  }
+
+  void _detach(TabController controller) {
+    controller.removeListener(_onTick);
+    _animation?.removeListener(_onTick);
+    _animation = null;
+  }
+
+  void _onTick() {
+    final next = _resolveDisplayIndex();
+    // 매 애니메이션 프레임마다 rebuild하지 않고 표시 날짜가 실제로 바뀔 때만 갱신한다.
+    if (next != _displayIndex) {
+      setState(() => _displayIndex = next);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _displayIndex = _resolveDisplayIndex();
+    _attach(widget.tabController);
+  }
+
+  @override
+  void didUpdateWidget(AnimatedDateTitle oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tabController != widget.tabController) {
+      _detach(oldWidget.tabController);
+      _attach(widget.tabController);
+      _displayIndex = _resolveDisplayIndex();
+    } else if (_animation != widget.tabController.animation) {
+      _animation?.removeListener(_onTick);
+      _animation = widget.tabController.animation;
+      _animation?.addListener(_onTick);
+      _displayIndex = _resolveDisplayIndex();
+    }
+  }
+
+  @override
+  void dispose() {
+    _detach(widget.tabController);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context);
+    if (_cachedLocale != locale || _cachedMonday != widget.mondayOfWeek) {
+      _cachedLocale = locale;
+      _cachedMonday = widget.mondayOfWeek;
+      _dateLabels = List.generate(DayOfWeek.values.length, (i) {
+        final day = widget.mondayOfWeek.add(Duration(days: i));
+        return _getLocalizedDate(day.month, day.day, locale);
+      }, growable: false);
+      _dateSemanticsLabels = locale.languageCode == 'ko'
+          ? null
+          : List.generate(DayOfWeek.values.length, (i) {
+              final day = widget.mondayOfWeek.add(Duration(days: i));
+              return _getEnglishFullDate(day.month, day.day);
+            }, growable: false);
     }
 
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, child) {
-        final int displayIndex;
-        if (tabController.indexIsChanging) {
-          // 요일 탭을 직접 눌러 전환할 때는 목표 탭 날짜를 바로 보여줘서
-          // 먼 탭 이동 중 중간 날짜가 순서대로 보이지 않게 한다.
-          displayIndex = tabController.index;
-        } else {
-          // 스와이프 전환은 절반을 넘는 시점부터 다음 요일 날짜를 보여준다.
-          displayIndex = animation.value.round().clamp(
-            0,
-            DayOfWeek.values.length - 1,
-          );
-        }
-
-        // DateTime 연산·문자열 포맷 없이 미리 계산된 레이블만 조회한다.
-        return Text(dateLabels[displayIndex], style: titleStyle);
-      },
+    return RepaintBoundary(
+      child: Text(
+        _dateLabels[_displayIndex],
+        semanticsLabel: _dateSemanticsLabels?[_displayIndex],
+        style: _titleStyle,
+      ),
     );
   }
 }
@@ -317,4 +390,28 @@ String _getLocalizedDate(int month, int day, Locale locale) {
 
   final monthStr = isKorean ? korMonths[month - 1] : engMonths[month - 1];
   return isKorean ? '$monthStr $day일' : '$monthStr $day';
+}
+
+/// 영어 스크린 리더가 월 약어 대신 전체 월 이름을 읽도록 변환한다.
+String _getEnglishFullDate(int month, int day) {
+  const fullMonths = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  if (month < 1 || month > 12) {
+    throw FormatException('Invalid month: $month');
+  }
+
+  return '${fullMonths[month - 1]} $day';
 }

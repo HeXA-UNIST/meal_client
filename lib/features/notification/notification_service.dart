@@ -70,7 +70,7 @@ mealNotificationAuthorizationStatus({
   MealNotificationPlatform? platform,
 }) async {
   switch (platform ?? mealNotificationPlatform) {
-    case MealNotificationPlatform.android:
+    case .android:
       final android = _plugin
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
@@ -92,7 +92,7 @@ mealNotificationAuthorizationStatus({
       return await android.canScheduleExactNotifications() ?? false
           ? MealNotificationAuthorizationStatus.enabled
           : MealNotificationAuthorizationStatus.exactAlarmNotAuthorized;
-    case MealNotificationPlatform.ios:
+    case .ios:
       final permissions = await _plugin
           .resolvePlatformSpecificImplementation<
             IOSFlutterLocalNotificationsPlugin
@@ -104,7 +104,7 @@ mealNotificationAuthorizationStatus({
       return permissions.isAlertEnabled
           ? MealNotificationAuthorizationStatus.enabled
           : MealNotificationAuthorizationStatus.notAuthorized;
-    case MealNotificationPlatform.unsupported:
+    case .unsupported:
       return MealNotificationAuthorizationStatus.notApplicable;
   }
 }
@@ -275,18 +275,18 @@ Future<void> cancelAndroidPendingNotification(int id) async {
 Future<List<int>> pendingMealNotificationIds({
   MealNotificationPlatform? platform,
 }) => switch (platform ?? mealNotificationPlatform) {
-  MealNotificationPlatform.android => androidPendingNotificationIds(),
-  MealNotificationPlatform.ios => iosPendingNotificationIds(),
-  MealNotificationPlatform.unsupported => Future.value(const []),
+  .android => androidPendingNotificationIds(),
+  .ios => iosPendingNotificationIds(),
+  .unsupported => Future.value(const []),
 };
 
 Future<void> cancelPendingMealNotification(
   int id, {
   MealNotificationPlatform? platform,
 }) => switch (platform ?? mealNotificationPlatform) {
-  MealNotificationPlatform.android => cancelAndroidPendingNotification(id),
-  MealNotificationPlatform.ios => cancelIosPendingNotification(id),
-  MealNotificationPlatform.unsupported => Future.value(),
+  .android => cancelAndroidPendingNotification(id),
+  .ios => cancelIosPendingNotification(id),
+  .unsupported => Future.value(),
 };
 
 Future<void> scheduleMealNotification({
@@ -298,7 +298,7 @@ Future<void> scheduleMealNotification({
   String? channelName,
   String? androidAlarmGeneration,
 }) => switch (platform ?? mealNotificationPlatform) {
-  MealNotificationPlatform.android => scheduleAndroidMealNotification(
+  .android => scheduleAndroidMealNotification(
     id: id,
     fireInstant: fireInstant,
     title: title,
@@ -306,13 +306,13 @@ Future<void> scheduleMealNotification({
     channelName: channelName,
     alarmGeneration: androidAlarmGeneration,
   ),
-  MealNotificationPlatform.ios => scheduleIosMealNotification(
+  .ios => scheduleIosMealNotification(
     id: id,
     fireInstant: fireInstant,
     title: title,
     body: body,
   ),
-  MealNotificationPlatform.unsupported => Future.value(),
+  .unsupported => Future.value(),
 };
 
 Future<bool> canScheduleExactMealNotifications() async =>

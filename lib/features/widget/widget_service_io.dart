@@ -37,7 +37,37 @@ Future<void> refreshWidgets({bool throwOnFailure = false}) async {
   }
 }
 
+typedef WidgetTelemetrySnapshot = ({
+  bool hasWidget,
+  List<String>? androidSizes,
+});
+
 /// 앱 실행 시 홈 화면 위젯 새로고침을 트리거한다.
 Future<void> updateHomeWidgets() {
   return refreshWidgets();
+}
+
+/// Analytics 사용자 속성 동기화용 홈 화면 위젯 설치 여부 및 Android 위젯 크기 스냅샷을 읽는다.
+Future<WidgetTelemetrySnapshot?> readWidgetTelemetrySnapshot() async {
+  if (!Platform.isAndroid && !Platform.isIOS) return null;
+  try {
+    final widgets = await HomeWidget.getInstalledWidgets();
+    final hasWidget = widgets.isNotEmpty;
+    List<String>? androidSizes;
+    if (Platform.isAndroid) {
+      if (hasWidget) {
+        final raw = await const MethodChannel(
+          'pro.hexa.meal.meal_client/widget_shared_storage',
+        ).invokeListMethod<String>('getAndroidWidgetSizes');
+        androidSizes = raw ?? const <String>[];
+      } else {
+        androidSizes = const <String>[];
+      }
+    }
+    return (hasWidget: hasWidget, androidSizes: androidSizes);
+  } catch (error, stackTrace) {
+    debugPrint('[BapU] widget telemetry snapshot failed: $error');
+    debugPrintStack(stackTrace: stackTrace);
+    return null;
+  }
 }

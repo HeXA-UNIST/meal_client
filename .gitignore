@@ -2,6 +2,7 @@
 *.class
 *.log
 *.pyc
+__pycache__/
 *.swp
 .DS_Store
 .atom/
@@ -40,6 +41,9 @@ app.*.symbols
 # Obfuscation related
 app.*.map.json
 
+# Gradle 로컬 캐시
+**/.gradle/
+
 # Android Studio will place build artifacts here
 /android/app/debug
 /android/app/profile
@@ -51,3 +55,13 @@ app.*.map.json
 docs/superpowers/
 # Widget Preview related
 .widget_preview/
+
+# Local privacy review docs
+docs/analytics_privacy_review.md
+docs/crashlytics_privacy_review.md
+
+# Generated store screenshots
+/out/
+
+.codex
+.agents

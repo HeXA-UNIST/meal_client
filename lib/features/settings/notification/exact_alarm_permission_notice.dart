@@ -51,9 +51,13 @@ class _ExactAlarmPermissionNoticeState
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: .start,
           children: [
-            Text(l10n.exactAlarmNotificationsPaused),
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: Text(l10n.exactAlarmNotificationsPaused),
+            ),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
